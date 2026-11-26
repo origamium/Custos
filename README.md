@@ -4,6 +4,8 @@
 
 <h1>Petdex</h1>
 
+<img width="764" height="573" alt="スクリーンショット 2026-11-26 19 39 46" src="https://github.com/user-attachments/assets/561003f5-46ee-4123-8d2a-827aadd8b945" />
+
 <p>
   Animated desktop companions for your coding agents.
   <br />
