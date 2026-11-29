@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/brand/petdex-desktop-icon.png" alt="Petdex" width="120" />
+<img src="public/brand/petdex-desktop-icon.png" alt="Custos" width="120" />
 
-<h1>Petdex</h1>
+<h1>Custos</h1>
 
 <p>
   コーディングエージェントのためのアニメーションするデスクトップコンパニオン。
@@ -13,7 +13,7 @@
 <p>
   <a href="https://petdex.dev"><strong>petdex.dev</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://petdex.dev/built-with">Built with Petdex</a>
+  <a href="https://petdex.dev/built-with">Built with Custos</a>
   &nbsp;·&nbsp;
   <a href="https://discord.gg/byhubdyBTe">Discord</a>
   &nbsp;·&nbsp;
@@ -33,9 +33,9 @@
 
 ---
 
-## Petdex とは
+## Custos とは
 
-Petdex は、連携して動く 3 つの要素でできている。
+Custos は、連携して動く 3 つの要素でできている。
 
 1. **Web ギャラリー** — [petdex.dev](https://petdex.dev)。コミュニティが Codex スプライト形式のアニメーションペットを投稿・レビュー・公開する場所。
 2. **CLI** — どのペットもコマンドひとつで手元のマシンにインストールし、そのまま Codex に届ける。
@@ -43,10 +43,10 @@ Petdex は、連携して動く 3 つの要素でできている。
 
 ペットはひとつのフォルダ。フォルダはひとつの図鑑エントリ。どのエントリも `npx petdex install` ひとつで手に入る。
 
-> このリポジトリは [crafter-station/petdex](https://github.com/crafter-station/petdex) を大幅に拡張したフォーク。
-> ギャラリー、CLI、ペット形式は上流と互換のまま。変更の大半はデスクトップアプリにあり、以下にまとめる。
+> Custos は [crafter-station/petdex](https://github.com/crafter-station/petdex) からのフォークとして始まり、現在は独立したプロジェクト。
+> ペット形式は Petdex と互換のまま。
 
-## このフォークの違い
+## 機能
 
 デスクトップアプリ(`packages/petdex-desktop-native`)は [Native SDK](https://github.com/vercel-labs/native) で作り直した。WebView も Node サイドカーもなく、浮かぶだけのマスコットから、エージェント作業のそばに置く小さな相棒へ育っている。
 
@@ -73,7 +73,7 @@ npx petdex install boba
 `~/.petdex/pets/boba/` に `pet.json` とスプライトシートが入っていれば OK。
 
 2. [petdex.dev/download](https://petdex.dev/download) からデスクトップアプリを入手する。
-   このフォークのリリースは Apple Silicon の macOS のみ(Linux と Windows はソースからビルド。デスクトップ README を参照)。
+   リリースは Apple Silicon の macOS のみ(Linux と Windows はソースからビルド。デスクトップ README を参照)。
 
 3. アプリを開き、ペットの上で <kbd>Cmd</kbd>+<kbd>,</kbd> を押して設定を開く。
    **Pets** でペットを選び、**Connections** でコーディングエージェントをそれぞれワンクリックで接続する。
@@ -91,7 +91,7 @@ npx petdex install boba
 | デスクトップのフローターを動かす | [petdex.dev/download](https://petdex.dev/download) からダウンロード |
 | ペットとチャットする | ペットをクリック、または <kbd>Cmd</kbd>+<kbd>K</kbd> |
 | コーディングエージェントを接続する | 設定 → Connections |
-| ペットを作る | Codex 内で `hatch-pet` スキルを使うか、[Petdex クリエイターツール](https://petdex.dev/create)で作る |
+| ペットを作る | Codex 内で `hatch-pet` スキルを使うか、[Custos クリエイターツール](https://petdex.dev/create)で作る |
 | ペットを投稿する | `npx petdex submit ./my-pet/`、または Web の投稿フォームから |
 | コミュニティに参加する | [Discord](https://discord.gg/byhubdyBTe) |
 
@@ -100,7 +100,7 @@ CLI の完全なリファレンス: [`packages/petdex-cli/README.md`](./packages
 
 ## 開発者向け
 
-Petdex の上に何かを作りたい場合(デスクトップクライアント、ウェアラブル、SDK、Discord ボットなど何でも)、安定したインターフェースが 2 つある。
+Custos の上に何かを作りたい場合(デスクトップクライアント、ウェアラブル、SDK、Discord ボットなど何でも)、安定したインターフェースが 2 つある。
 
 - **HTTP API** — `petdex.dev/api/manifest` が、承認済みの全ペットについて slug、スプライトシート URL、アニメーション状態、メタデータを返す。
 - **ペットパッケージ形式** — どのペットも `pet.json` と `spritesheet.{webp,png}` の組み合わせ。スプライトシートは 192x208 フレームの 8x9 グリッド、または v2 の 8x11 グリッド。
@@ -121,7 +121,7 @@ petdex
 ├── packages/
 │   ├── petdex-cli/            npm の `petdex` カタログクライアント(auth、list、install、submit)
 │   ├── petdex-desktop-native/ ネイティブ SDK(Zig)製デスクトップペット(リリースは Apple Silicon の macOS、Linux / Windows はソースから): フック、チャット、タイマー、使用量、MCP、SSH リモート
-│   └── discord-bot/           Petdex サーバー用 Discord.js ボット
+│   └── discord-bot/           Custos サーバー用 Discord.js ボット
 ├── docs/                      エージェント連携の対応表、検証メモ、ChatGPT ペット連携
 ├── public/built-with/         コミュニティページ用スクリーンショット
 ├── public/brand/              ロゴ、OS アイコン、Discord アイコン
@@ -167,13 +167,13 @@ my-pet/
 ## コントリビュート
 
 - **ペットを投稿する:** [petdex.dev/submit](https://petdex.dev/submit) または `npx petdex submit <path>`
-- **プロジェクトを掲載する:** [Built with Petdex の issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml) を作成
+- **プロジェクトを掲載する:** [Built with Custos の issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml) を作成
 - **バグ修正・機能追加:** [`CONTRIBUTING.md`](./CONTRIBUTING.md) を読んでから PR を作成
 - **交流する:** [Discord](https://discord.gg/byhubdyBTe) には、制作共有(`#wip`、`#ship-or-sink`)、フィードバック(`#cli-feedback`)、作品紹介(`#showcase`)のチャンネルがある
 
 ## ペットの権利と削除申請
 
-ペットはユーザーが投稿したファンアート。Petdex は元となる IP について一切の権利を主張しない。キャラクターの権利者でペットの削除を希望する場合は、[削除申請](https://github.com/origamium/petdex/issues/new?template=takedown.yml)を提出してほしい。48 時間以内にレビューする。
+ペットはユーザーが投稿したファンアート。Custos は元となる IP について一切の権利を主張しない。キャラクターの権利者でペットの削除を希望する場合は、[削除申請](https://github.com/origamium/petdex/issues/new?template=takedown.yml)を提出してほしい。48 時間以内にレビューする。
 
 ## ライセンス
 
@@ -183,7 +183,7 @@ my-pet/
 
 <div align="center">
 
-フォーク保守: <a href="https://github.com/origamium">origamium</a>
-オリジナルの Petdex: <a href="https://crafter.run">Crafter Station</a>、リード <a href="https://x.com/RaillyHugo">@RaillyHugo</a>
+保守: <a href="https://github.com/origamium">origamium</a>
+原作の Petdex: <a href="https://crafter.run">Crafter Station</a>、リード <a href="https://x.com/RaillyHugo">@RaillyHugo</a>
 
 </div>

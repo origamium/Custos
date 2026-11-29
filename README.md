@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/brand/petdex-desktop-icon.png" alt="Petdex" width="120" />
+<img src="public/brand/petdex-desktop-icon.png" alt="Custos" width="120" />
 
-<h1>Petdex</h1>
+<h1>Custos</h1>
 
 <p>
   Animated desktop companions for your coding agents.
@@ -13,7 +13,7 @@
 <p>
   <a href="https://petdex.dev"><strong>petdex.dev</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://petdex.dev/built-with">Built with Petdex</a>
+  <a href="https://petdex.dev/built-with">Built with Custos</a>
   &nbsp;·&nbsp;
   <a href="https://discord.gg/byhubdyBTe">Discord</a>
   &nbsp;·&nbsp;
@@ -31,9 +31,9 @@
 
 ---
 
-## What is Petdex
+## What is Custos
 
-Petdex is three things working together:
+Custos is three things working together:
 
 1. **A web gallery** at [petdex.dev](https://petdex.dev) where the community submits, reviews, and showcases animated pets in the Codex sprite format.
 2. **A CLI** that installs any pet on your machine with one command and ships them straight into Codex.
@@ -41,10 +41,10 @@ Petdex is three things working together:
 
 Every pet is a folder. Every folder is a Pokédex entry. Every entry is one `npx petdex install` away.
 
-> This repository is a heavily extended fork of [crafter-station/petdex](https://github.com/crafter-station/petdex).
-> The gallery, CLI and pet format stay compatible with upstream; most of the changes are in the desktop app, described below.
+> Custos started as a fork of [crafter-station/petdex](https://github.com/crafter-station/petdex) and is now an independent project.
+> The pet format stays compatible with Petdex.
 
-## What's different in this fork
+## Features
 
 The desktop app (`packages/petdex-desktop-native`) was rebuilt on [Native SDK](https://github.com/vercel-labs/native) with no WebView and no Node sidecar, and grew from a floating mascot into a small companion for agent work.
 
@@ -70,8 +70,8 @@ npx petdex install boba
 
 You should see `~/.petdex/pets/boba/` with `pet.json` and a spritesheet.
 
-2. Get the desktop app from [petdex.dev/download](https://petdex.dev/download). It
-   This fork's releases are Apple Silicon macOS only (Linux and Windows build from source, see the desktop README).
+2. Get the desktop app from [petdex.dev/download](https://petdex.dev/download).
+   Releases are Apple Silicon macOS only (Linux and Windows build from source, see the desktop README).
 
 3. Open it, then hit <kbd>Cmd</kbd>+<kbd>,</kbd> over the pet to open Settings.
    Pick your pet under **Pets**, and connect your coding agents under **Connections**
@@ -90,7 +90,7 @@ makes. Click it to chat.
 | Run the desktop floater | Download it from [petdex.dev/download](https://petdex.dev/download) |
 | Chat with your pet | Click it, or press <kbd>Cmd</kbd>+<kbd>K</kbd> |
 | Connect a coding agent | Settings → Connections |
-| Make a pet | Use the `hatch-pet` skill inside Codex, or build one with the [Petdex creator tools](https://petdex.dev/create) |
+| Make a pet | Use the `hatch-pet` skill inside Codex, or build one with the [Custos creator tools](https://petdex.dev/create) |
 | Submit a pet | `npx petdex submit ./my-pet/` or drop it through the web submitter |
 | Join the community | [Discord](https://discord.gg/byhubdyBTe) |
 
@@ -98,7 +98,7 @@ Full CLI reference: [`packages/petdex-cli/README.md`](./packages/petdex-cli/READ
 
 ## For builders
 
-If you want to build on top of Petdex (a desktop client, a wearable, an SDK, a Discord bot, anything), you have two stable surfaces:
+If you want to build on top of Custos (a desktop client, a wearable, an SDK, a Discord bot, anything), you have two stable surfaces:
 
 - **The HTTP API.** `petdex.dev/api/manifest` returns every approved pet with its slug, spritesheet URL, animation states, and metadata.
 - **The pet package format.** Every pet is a `pet.json` plus a `spritesheet.{webp,png}` rendered as an 8x9 grid of 192x208 frames, or the v2 8x11 grid.
@@ -119,7 +119,7 @@ petdex
 ├── packages/
 │   ├── petdex-cli/            npm `petdex` catalog client (auth, list, install, submit)
 │   ├── petdex-desktop-native/ Native SDK (Zig) desktop pet (released for Apple Silicon macOS; Linux/Windows from source): hooks, chat, timer, usage, MCP, SSH remotes
-│   └── discord-bot/           Discord.js bot for the Petdex server
+│   └── discord-bot/           Discord.js bot for the Custos server
 ├── docs/                      Agent integration support, verification notes, ChatGPT pet integration
 ├── public/built-with/         Screenshots for the community page
 ├── public/brand/              Logos, OS icons, Discord icon
@@ -165,13 +165,13 @@ The native renderer supports nine state rows: `idle`, `running-right`, `running-
 ## Contribute
 
 - **Submit a pet:** [petdex.dev/submit](https://petdex.dev/submit) or `npx petdex submit <path>`.
-- **List your project:** open a [Built with Petdex issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
+- **List your project:** open a [Built with Custos issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
 - **Fix a bug or add a feature:** read [`CONTRIBUTING.md`](./CONTRIBUTING.md), then open a PR.
 - **Hang out:** [Discord](https://discord.gg/byhubdyBTe) has channels for shipping (`#wip`, `#ship-or-sink`), feedback (`#cli-feedback`), and showcases (`#showcase`).
 
 ## Pet IP and takedowns
 
-Pets are user-submitted fan art. Petdex does not claim rights to any underlying IP. If you hold rights to a character and want a pet removed, file a [takedown request](https://github.com/origamium/petdex/issues/new?template=takedown.yml) and we review within 48 hours.
+Pets are user-submitted fan art. Custos does not claim rights to any underlying IP. If you hold rights to a character and want a pet removed, file a [takedown request](https://github.com/origamium/petdex/issues/new?template=takedown.yml) and we review within 48 hours.
 
 ## License
 
@@ -181,7 +181,7 @@ The source code is [MIT](./LICENSE). Pet assets are owned by their submitters un
 
 <div align="center">
 
-Fork maintained by <a href="https://github.com/origamium">origamium</a>.
-Original Petdex by <a href="https://crafter.run">Crafter Station</a>, lead <a href="https://x.com/RaillyHugo">@RaillyHugo</a>.
+Maintained by <a href="https://github.com/origamium">origamium</a>.
+Based on Petdex by <a href="https://crafter.run">Crafter Station</a>, lead <a href="https://x.com/RaillyHugo">@RaillyHugo</a>.
 
 </div>

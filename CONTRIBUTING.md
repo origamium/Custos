@@ -1,4 +1,4 @@
-# Contributing to Petdex
+# Contributing to Custos
 
 ## Supported local dev paths
 

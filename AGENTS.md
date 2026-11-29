@@ -1,4 +1,4 @@
-# Petdex Agent Notes
+# Custos Agent Notes
 
 ## Commands
 - Use Bun for repo work: `bun install`, not `npm install`. Published CLI docs mention `npm`/`npx` for end users only.
