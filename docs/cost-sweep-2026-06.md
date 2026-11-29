@@ -1,6 +1,6 @@
 # Cost Sweep, June 2026
 
-How Petdex went from a projected $404/month on Vercel to ~$60/month, with the June 5 outage class (Error 1027) structurally closed. Companion to the executable audit plans in [`plans/`](../plans/README.md).
+How Custos went from a projected $404/month on Vercel to ~$60/month, with the June 5 outage class (Error 1027) structurally closed. Companion to the executable audit plans in [`plans/`](../plans/README.md).
 
 ## Baseline
 
