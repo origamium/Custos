@@ -24,9 +24,9 @@
 
 <p>
   <a href="https://www.npmjs.com/package/petdex"><img src="https://img.shields.io/npm/v/petdex?style=flat-square&label=cli&color=000000" alt="npm version" /></a>
-  <a href="https://github.com/origamium/petdex/stargazers"><img src="https://img.shields.io/github/stars/origamium/petdex?style=flat-square&color=000000" alt="GitHub stars" /></a>
-  <a href="https://github.com/origamium/petdex/blob/main/LICENSE"><img src="https://img.shields.io/github/license/origamium/petdex?style=flat-square&color=000000" alt="MIT license" /></a>
-  <a href="https://github.com/origamium/petdex/issues"><img src="https://img.shields.io/github/issues/origamium/petdex?style=flat-square&color=000000" alt="GitHub issues" /></a>
+  <a href="https://github.com/origamium/Custos/stargazers"><img src="https://img.shields.io/github/stars/origamium/Custos?style=flat-square&color=000000" alt="GitHub stars" /></a>
+  <a href="https://github.com/origamium/Custos/blob/main/LICENSE"><img src="https://img.shields.io/github/license/origamium/Custos?style=flat-square&color=000000" alt="MIT license" /></a>
+  <a href="https://github.com/origamium/Custos/issues"><img src="https://img.shields.io/github/issues/origamium/Custos?style=flat-square&color=000000" alt="GitHub issues" /></a>
 </p>
 
 </div>
@@ -76,7 +76,7 @@ npx petdex install boba
 
 You should see `~/.petdex/pets/boba/` with `pet.json` and a spritesheet.
 
-2. Download `Petdex-arm64.dmg` from the [latest release](https://github.com/origamium/petdex/releases/latest).
+2. Download `Petdex-arm64.dmg` from the [latest release](https://github.com/origamium/Custos/releases/latest).
    It is signed and notarized, for Apple Silicon Macs only (Linux and Windows build from source, see the desktop README).
    Settings → General checks for later versions.
 
@@ -94,7 +94,7 @@ makes. Click it to chat.
 | Browse pets | Visit [petdex.dev](https://petdex.dev) |
 | Install a pet | `npx petdex install <slug>` |
 | Switch active mascot | Open Settings in the desktop app (<kbd>Cmd</kbd>+<kbd>,</kbd>) |
-| Run the desktop app | Download it from [Releases](https://github.com/origamium/petdex/releases/latest) |
+| Run the desktop app | Download it from [Releases](https://github.com/origamium/Custos/releases/latest) |
 | Chat with your pet | Click it, or press <kbd>Cmd</kbd>+<kbd>K</kbd> |
 | Connect a coding agent | Settings → Connections |
 | Make a pet | Use the `hatch-pet` skill inside Codex, or build one with the [Custos creator tools](https://petdex.dev/create) |
@@ -111,7 +111,7 @@ If you want to build on top of Custos (a desktop client, a wearable, an SDK, a D
 - **The pet package format.** Every pet is a `pet.json` plus a `spritesheet.{webp,png}` rendered as an 8x9 grid of 192x208 frames, or the v2 8x11 grid.
 - **The local desktop surfaces.** The desktop app listens on `127.0.0.1:7777` for token-gated agent hooks, and ships an MCP server for agents that want to set state, show a bubble, report usage or read back their session cards. See [`docs/agent-integration-support.md`](./docs/agent-integration-support.md).
 
-See [petdex.dev/built-with](https://petdex.dev/built-with) for projects that build on these, then [submit yours via the issue template](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
+See [petdex.dev/built-with](https://petdex.dev/built-with) for projects that build on these, then [submit yours via the issue template](https://github.com/origamium/Custos/issues/new?template=built-with.yml).
 
 ## Architecture
 
@@ -147,8 +147,8 @@ Two paths are supported.
 | Run against real services | `bun run dev` | `.env.local` filled (maintainers only). |
 
 ```sh
-git clone https://github.com/origamium/petdex.git
-cd petdex
+git clone https://github.com/origamium/Custos.git
+cd Custos
 bun install
 bun run dev:docker
 ```
@@ -172,13 +172,13 @@ The native renderer supports nine state rows: `idle`, `running-right`, `running-
 ## Contribute
 
 - **Submit a pet:** [petdex.dev/submit](https://petdex.dev/submit) or `npx petdex submit <path>`.
-- **List your project:** open a [Built with Custos issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
+- **List your project:** open a [Built with Custos issue](https://github.com/origamium/Custos/issues/new?template=built-with.yml).
 - **Fix a bug or add a feature:** read [`CONTRIBUTING.md`](./CONTRIBUTING.md), then open a PR.
 - **Hang out:** [Discord](https://discord.gg/byhubdyBTe) has channels for shipping (`#wip`, `#ship-or-sink`), feedback (`#cli-feedback`), and showcases (`#showcase`).
 
 ## Pet IP and takedowns
 
-Pets are user-submitted fan art. Custos does not claim rights to any underlying IP. If you hold rights to a character and want a pet removed, file a [takedown request](https://github.com/origamium/petdex/issues/new?template=takedown.yml) and we review within 48 hours.
+Pets are user-submitted fan art. Custos does not claim rights to any underlying IP. If you hold rights to a character and want a pet removed, file a [takedown request](https://github.com/origamium/Custos/issues/new?template=takedown.yml) and we review within 48 hours.
 
 ## License
 

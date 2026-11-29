@@ -3,8 +3,8 @@ const builtin = @import("builtin");
 
 // The latest published (non-draft, non-prerelease) GitHub release of this
 // repository. Releases here are all desktop releases tagged desktop-vX.Y.Z.
-pub const endpoint = "https://api.github.com/repos/origamium/petdex/releases/latest";
-pub const release_page = "https://github.com/origamium/petdex/releases";
+pub const endpoint = "https://api.github.com/repos/origamium/Custos/releases/latest";
+pub const release_page = "https://github.com/origamium/Custos/releases";
 pub const request_headers = [_]std.http.Header{
     .{ .name = "accept", .value = "application/vnd.github+json" },
     .{ .name = "user-agent", .value = "petdex-desktop" },
@@ -76,7 +76,7 @@ pub fn isNewer(latest: []const u8, current: []const u8) bool {
 pub fn downloadUrl() []const u8 {
     // Only the Apple Silicon DMG is published; everything else gets the page.
     return if (builtin.os.tag == .macos and builtin.cpu.arch == .aarch64)
-        "https://github.com/origamium/petdex/releases/latest/download/Petdex-arm64.dmg"
+        "https://github.com/origamium/Custos/releases/latest/download/Petdex-arm64.dmg"
     else
         release_page;
 }

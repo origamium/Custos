@@ -22,9 +22,9 @@
 
 <p>
   <a href="https://www.npmjs.com/package/petdex"><img src="https://img.shields.io/npm/v/petdex?style=flat-square&label=cli&color=000000" alt="npm version" /></a>
-  <a href="https://github.com/origamium/petdex/stargazers"><img src="https://img.shields.io/github/stars/origamium/petdex?style=flat-square&color=000000" alt="GitHub stars" /></a>
-  <a href="https://github.com/origamium/petdex/blob/main/LICENSE"><img src="https://img.shields.io/github/license/origamium/petdex?style=flat-square&color=000000" alt="MIT license" /></a>
-  <a href="https://github.com/origamium/petdex/issues"><img src="https://img.shields.io/github/issues/origamium/petdex?style=flat-square&color=000000" alt="GitHub issues" /></a>
+  <a href="https://github.com/origamium/Custos/stargazers"><img src="https://img.shields.io/github/stars/origamium/Custos?style=flat-square&color=000000" alt="GitHub stars" /></a>
+  <a href="https://github.com/origamium/Custos/blob/main/LICENSE"><img src="https://img.shields.io/github/license/origamium/Custos?style=flat-square&color=000000" alt="MIT license" /></a>
+  <a href="https://github.com/origamium/Custos/issues"><img src="https://img.shields.io/github/issues/origamium/Custos?style=flat-square&color=000000" alt="GitHub issues" /></a>
 </p>
 
 </div>
@@ -74,7 +74,7 @@ npx petdex install boba
 
 `~/.petdex/pets/boba/` に `pet.json` とスプライトシートが入っていれば OK。
 
-2. [最新リリース](https://github.com/origamium/petdex/releases/latest)から `Petdex-arm64.dmg` をダウンロードする。
+2. [最新リリース](https://github.com/origamium/Custos/releases/latest)から `Petdex-arm64.dmg` をダウンロードする。
    署名・公証済みで、Apple Silicon の Mac のみ(Linux と Windows はソースからビルド。デスクトップ README を参照)。
    新しいバージョンは 設定 → General で確認できる。
 
@@ -91,7 +91,7 @@ npx petdex install boba
 | ペットを探す | [petdex.dev](https://petdex.dev) を開く |
 | ペットをインストールする | `npx petdex install <slug>` |
 | 表示中のマスコットを切り替える | デスクトップアプリの設定を開く(<kbd>Cmd</kbd>+<kbd>,</kbd>) |
-| デスクトップアプリを使う | [Releases](https://github.com/origamium/petdex/releases/latest) からダウンロード |
+| デスクトップアプリを使う | [Releases](https://github.com/origamium/Custos/releases/latest) からダウンロード |
 | ペットとチャットする | ペットをクリック、または <kbd>Cmd</kbd>+<kbd>K</kbd> |
 | コーディングエージェントを接続する | 設定 → Connections |
 | ペットを作る | Codex 内で `hatch-pet` スキルを使うか、[Custos クリエイターツール](https://petdex.dev/create)で作る |
@@ -109,7 +109,7 @@ Custos の上に何かを作りたい場合(デスクトップクライアント
 - **ペットパッケージ形式** — どのペットも `pet.json` と `spritesheet.{webp,png}` の組み合わせ。スプライトシートは 192x208 フレームの 8x9 グリッド、または v2 の 8x11 グリッド。
 - **ローカルのデスクトップ向けインターフェース** — デスクトップアプリは `127.0.0.1:7777` でトークン保護されたエージェントフックを受け付け、状態の設定、バブル表示、使用量報告、セッションカードの読み出しができる MCP サーバーも同梱する。詳細は [`docs/agent-integration-support.md`](./docs/agent-integration-support.md)。
 
-これらを使ったプロジェクトの一覧は [petdex.dev/built-with](https://petdex.dev/built-with) を参照。自分のプロジェクトは [issue テンプレート](https://github.com/origamium/petdex/issues/new?template=built-with.yml)から登録できる。
+これらを使ったプロジェクトの一覧は [petdex.dev/built-with](https://petdex.dev/built-with) を参照。自分のプロジェクトは [issue テンプレート](https://github.com/origamium/Custos/issues/new?template=built-with.yml)から登録できる。
 
 ## アーキテクチャ
 
@@ -145,8 +145,8 @@ petdex
 | 本番サービスに接続して動かす | `bun run dev` | `.env.local` の設定が必要(メンテナのみ) |
 
 ```sh
-git clone https://github.com/origamium/petdex.git
-cd petdex
+git clone https://github.com/origamium/Custos.git
+cd Custos
 bun install
 bun run dev:docker
 ```
@@ -170,13 +170,13 @@ my-pet/
 ## コントリビュート
 
 - **ペットを投稿する:** [petdex.dev/submit](https://petdex.dev/submit) または `npx petdex submit <path>`
-- **プロジェクトを掲載する:** [Built with Custos の issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml) を作成
+- **プロジェクトを掲載する:** [Built with Custos の issue](https://github.com/origamium/Custos/issues/new?template=built-with.yml) を作成
 - **バグ修正・機能追加:** [`CONTRIBUTING.md`](./CONTRIBUTING.md) を読んでから PR を作成
 - **交流する:** [Discord](https://discord.gg/byhubdyBTe) には、制作共有(`#wip`、`#ship-or-sink`)、フィードバック(`#cli-feedback`)、作品紹介(`#showcase`)のチャンネルがある
 
 ## ペットの権利と削除申請
 
-ペットはユーザーが投稿したファンアート。Custos は元となる IP について一切の権利を主張しない。キャラクターの権利者でペットの削除を希望する場合は、[削除申請](https://github.com/origamium/petdex/issues/new?template=takedown.yml)を提出してほしい。48 時間以内にレビューする。
+ペットはユーザーが投稿したファンアート。Custos は元となる IP について一切の権利を主張しない。キャラクターの権利者でペットの削除を希望する場合は、[削除申請](https://github.com/origamium/Custos/issues/new?template=takedown.yml)を提出してほしい。48 時間以内にレビューする。
 
 ## ライセンス
 
