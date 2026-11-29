@@ -1,10 +1,10 @@
-# Petdex for Herdr
+# Custos for Herdr
 
-This Herdr plugin mirrors normalized agent attention into the local Petdex desktop app.
+This Herdr plugin mirrors normalized agent attention into the local Custos desktop app.
 
-It requires `bun` and `herdr` on the Herdr process PATH. Petdex must be running with hooks enabled.
+It requires `bun` and `herdr` on the Herdr process PATH. Custos must be running with hooks enabled.
 
-Direct Petdex hooks remain the richer source for Claude, Codex, Gemini, OpenCode, Qoder, Kimi, CodeBuddy, OMP, and Hermes. The bridge defaults to agents outside that set so it does not replace tool names, approval events, failures, or assistant previews with coarse Herdr states.
+Direct Custos hooks remain the richer source for Claude, Codex, Gemini, OpenCode, Qoder, Kimi, CodeBuddy, OMP, and Hermes. The bridge defaults to agents outside that set so it does not replace tool names, approval events, failures, or assistant previews with coarse Herdr states.
 
 ## Install from GitHub
 
@@ -13,7 +13,7 @@ herdr plugin install crafter-station/petdex/packages/petdex-desktop-native/integ
 herdr plugin list --plugin dev.petdex.bridge --json
 ```
 
-Review Herdr's trust preview before confirming the install. Use `--ref desktop-vX.Y.Z` to pin a released Petdex desktop version.
+Review Herdr's trust preview before confirming the install. Use `--ref desktop-vX.Y.Z` to pin a released Custos desktop version.
 
 ## Local development
 
@@ -22,7 +22,7 @@ herdr plugin link packages/petdex-desktop-native/integrations/herdr
 herdr plugin list
 ```
 
-Start Petdex and test the bridge:
+Start Custos and test the bridge:
 
 ```bash
 herdr plugin action invoke test
@@ -40,11 +40,11 @@ herdr plugin config-dir dev.petdex.bridge
 }
 ```
 
-When `includeAgents` is present, only those normalized names are bridged. `"*"` enables every detected agent. Without it, the bridge covers agents that do not have direct Petdex hooks. `excludeAgents` can add names to the default exclusion set.
+When `includeAgents` is present, only those normalized names are bridged. `"*"` enables every detected agent. Without it, the bridge covers agents that do not have direct Custos hooks. `excludeAgents` can add names to the default exclusion set.
 
 ## State mapping
 
-| Herdr | Petdex |
+| Herdr | Custos |
 | --- | --- |
 | `working` | `running`, busy card |
 | `blocked` | `waiting`, attention card |

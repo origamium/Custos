@@ -103,6 +103,6 @@ inspection. Percent rows, expanded breakdowns, reset countdown rendering and
 small-screen placement therefore remain **visually unverified**; passing parser
 or layout unit tests is not a substitute for those checks.
 
-The verification app was quit after testing. The installed Petdex/Petdex Dev
+The verification app was quit after testing. The installed Custos/Petdex Dev
 apps and real provider credentials were not replaced. To use the source fixes,
 the installed desktop app still needs to be updated to a build containing them.

@@ -1,6 +1,6 @@
 # petdex-desktop-native
 
-Petdex on Native SDK (vercel-labs/native): no WebView, no Node sidecar.
+Custos on Native SDK (vercel-labs/native): no WebView, no Node sidecar.
 Rewrite slice 1; strategy: upstream-first on latest Native SDK, no maintained fork.
 
 ## V1 (this package)
@@ -28,13 +28,13 @@ make restart                 # macOS: rebuild and relaunch "Petdex Dev.app"
 ```
 
 The first `make` clones the Native SDK at the commit
-`.github/workflows/desktop-native-ci.yml` pins, applies the Petdex patches
+`.github/workflows/desktop-native-ci.yml` pins, applies the Custos patches
 from `/patches`, and builds its `native` CLI into
 `~/.cache/petdex/native-sdk-<ref>`. Later runs reuse it; bumping the pin in
 the workflow switches to a fresh checkout.
 
 `DEV_HOME=/tmp/petdex-home` runs against an isolated home, keeping your real
-settings, pets and chat history untouched. The installed Petdex app owns
+settings, pets and chat history untouched. The installed Custos app owns
 `127.0.0.1:7777`, so agent hooks keep reaching it until you quit it.
 
 With the automation build running, drive it with the SDK's CLI, e.g.
@@ -281,7 +281,7 @@ silently migrated at startup.
 
 After updating Codex hooks, restart Codex and review the new definitions in
 `/hooks`. Codex requires trust for each new or changed non-managed hook;
-Petdex installs configuration without bypassing that host review.
+Custos installs configuration without bypassing that host review.
 
 Usage sources are separate from notifications:
 
@@ -299,7 +299,7 @@ Usage sources are separate from notifications:
   consumption and reset time; no percentage is invented without a denominator.
 - Gemini reads its own macOS Keychain item, encrypted FileKeychain fallback,
   or legacy OAuth file. Antigravity reads its separate macOS Keychain item,
-  including go-keyring envelopes. Petdex never refreshes or rewrites tokens.
+  including go-keyring envelopes. Custos never refreshes or rewrites tokens.
   Locked/unavailable credentials, expired tokens and unsupported credential
   layouts yield unknown usage; Gemini credentials are never lent to Antigravity.
 - `petdex_report_usage` accepts up to 16 numeric windows and writes an atomic,
@@ -348,17 +348,17 @@ everything else changes at once. Prompts sent to the model stay English.
 
 ## Herdr
 
-The local Herdr plugin mirrors agent attention from Herdr into Petdex and
+The local Herdr plugin mirrors agent attention from Herdr into Custos and
 preserves the exact pane ID so clicking the agent in the Flock window can
 focus that pane. Direct
-Petdex hooks remain preferred for supported agents. See
+Custos hooks remain preferred for supported agents. See
 [`integrations/herdr`](integrations/herdr/README.md) for setup and filtering.
 
 ## DeepSeek Harness (macOS)
 
 The bundled DeepSeek Harness plugin mirrors official DSH Web session events
-into Petdex. Install it from Settings → Connections, restart DSH Web, then start or continue
-a task; Petdex reports the integration as connected only after receiving a real
+into Custos. Install it from Settings → Connections, restart DSH Web, then start or continue
+a task; Custos reports the integration as connected only after receiving a real
 event. One top-level DSH session becomes one task card, while subagents,
 workflows, goals, and compaction update their parent card.
 
