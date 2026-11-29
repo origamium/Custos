@@ -134,6 +134,7 @@ pub const Msg = union(enum) {
     usage_claude_response: native_sdk.EffectResponse,
     chime_done: native_sdk.EffectExit,
     set_bubble_text_size: f32,
+    set_ui_scale: f32,
     bubble_lifetime_input: canvas.TextInputEvent,
     done_bubble_minutes_input: canvas.TextInputEvent,
     font_path_input: canvas.TextInputEvent,
@@ -363,6 +364,9 @@ pub const Model = struct {
     /// fixed 13 (the `.sm` rung); this keeps 13 as the floor and lets
     /// the settings slider raise it to 20.
     bubble_text_px: f32 = bubble_text_default_px,
+    /// Whole-UI size, persisted: scales app text (chat, settings) and
+    /// switches control density with it. 1.0 is the stock register.
+    ui_scale: f32 = 1.0,
     /// Seconds a completed (non-busy) bubble remains visible. Zero
     /// disables automatic expiry.
     bubble_lifetime_secs: f32 = bubble_lifetime_default_secs,
@@ -475,6 +479,7 @@ pub fn petdexThemeTokens(model: *const Model) canvas.DesignTokens {
         .high_contrast = model.high_contrast,
         .reduce_motion = model.reduce_motion,
         .heading_size = model.bubble_text_px,
+        .ui_scale = model.ui_scale,
         .custom_font = custom_font_active,
         .measure = text_measure,
     };
@@ -491,6 +496,7 @@ const ThemeKey = struct {
     high_contrast: bool,
     reduce_motion: bool,
     heading_size: f32,
+    ui_scale: f32,
     custom_font: bool,
     measure: ?*const canvas.TextMeasureProvider,
 };
@@ -506,6 +512,15 @@ fn deriveThemeTokens(model: *const Model) canvas.DesignTokens {
     // The heading rung is reserved for bubble text so the manual size
     // preference remains available on the untouched Win/mac SDK too.
     tokens.typography.heading_size = model.bubble_text_px;
+    // heading stays the bubble's own size; every other rung follows the UI
+    // size, and control chrome steps to the matching density.
+    const ui = clampUiScale(model.ui_scale);
+    tokens.typography.body_size *= ui;
+    tokens.typography.label_size *= ui;
+    tokens.typography.title_size *= ui;
+    tokens.typography.button_size *= ui;
+    tokens.typography.display_size *= ui;
+    tokens.density = uiDensity(ui);
     if (custom_font_active) tokens.typography.font_id = custom_font_id;
     tokens.text_measure = text_measure;
     // Linux's software presenter needs an alpha-zero clear all the way
@@ -1528,7 +1543,7 @@ fn settingsJson(model: *const Model, buf: []u8) ?[]const u8 {
     const font_path = std.mem.trim(u8, model.font_path.text(), " \t\r\n");
     const escaped_font = jsonEscapeString(font_path, &escaped_font_buf) orelse return null;
     const latest = model.latest_version[0..model.latest_version_len];
-    return std.fmt.bufPrint(buf, "{{\"active_pet\":\"{s}\",\"scale\":{d:.2},\"bubbles\":{},\"bubbles_per_conversation\":{},\"waiting_sound\":{},\"usage_limits\":{},\"bubble_text\":{d:.1},\"bubble_lifetime\":{d:.0},\"done_bubble_minutes\":{d},\"font_path\":\"{s}\",\"hide_dock\":{},\"rotate_pets\":{},\"rotation_day\":{d},\"update_checks\":{},\"last_update_check_ms\":{d},\"latest_desktop_version\":\"{s}\"{s},\"agents_prompted\":{},\"language\":\"{s}\",\"theme\":\"{s}\"}}", .{ active, model.scale, model.bubbles_enabled, model.bubbles_per_conversation, model.waiting_sound, model.usage_limits, model.bubble_text_px, model.bubble_lifetime_secs, model.done_bubble_minutes, escaped_font, model.hide_dock, model.rotate_pets, model.rotation_day, model.update_checks_enabled, model.last_update_check_ms, latest, pos, model.agents_prompted, @tagName(model.language), @tagName(model.theme) }) catch null;
+    return std.fmt.bufPrint(buf, "{{\"active_pet\":\"{s}\",\"scale\":{d:.2},\"bubbles\":{},\"bubbles_per_conversation\":{},\"waiting_sound\":{},\"usage_limits\":{},\"bubble_text\":{d:.1},\"ui_scale\":{d:.2},\"bubble_lifetime\":{d:.0},\"done_bubble_minutes\":{d},\"font_path\":\"{s}\",\"hide_dock\":{},\"rotate_pets\":{},\"rotation_day\":{d},\"update_checks\":{},\"last_update_check_ms\":{d},\"latest_desktop_version\":\"{s}\"{s},\"agents_prompted\":{},\"language\":\"{s}\",\"theme\":\"{s}\"}}", .{ active, model.scale, model.bubbles_enabled, model.bubbles_per_conversation, model.waiting_sound, model.usage_limits, model.bubble_text_px, model.ui_scale, model.bubble_lifetime_secs, model.done_bubble_minutes, escaped_font, model.hide_dock, model.rotate_pets, model.rotation_day, model.update_checks_enabled, model.last_update_check_ms, latest, pos, model.agents_prompted, @tagName(model.language), @tagName(model.theme) }) catch null;
 }
 
 fn setUnsignedText(buffer: []u8, length: *usize, value: u16) void {
@@ -1691,6 +1706,7 @@ var initial_bubbles_per_conversation: bool = true;
 var initial_waiting_sound: bool = false;
 var initial_usage_limits: bool = false;
 var initial_bubble_text_px: f32 = bubble_text_default_px;
+var initial_ui_scale: f32 = 1.0;
 var initial_bubble_lifetime_secs: f32 = bubble_lifetime_default_secs;
 var initial_done_bubble_minutes: u16 = 0;
 var initial_hide_dock: bool = false;
@@ -2017,6 +2033,9 @@ fn resolveInitialPet(io: std.Io, allocator: std.mem.Allocator, environ_map: *std
             }
             if (hook_server.jsonNumberPub(json, "bubble_text")) |v| {
                 if (v >= bubble_text_min_px and v <= bubble_text_max_px) initial_bubble_text_px = @floatCast(v);
+            }
+            if (hook_server.jsonNumberPub(json, "ui_scale")) |v| {
+                if (v >= ui_scale_min and v <= ui_scale_max) initial_ui_scale = @floatCast(v);
             }
             if (hook_server.jsonNumberPub(json, "bubble_lifetime")) |v| {
                 initial_bubble_lifetime_secs = clampBubbleLifetime(@floatCast(v));
@@ -2401,6 +2420,7 @@ pub fn boot(model: *Model, fx: *Effects) void {
     model.bubbles_per_conversation = initial_bubbles_per_conversation;
     model.waiting_sound = initial_waiting_sound;
     model.bubble_text_px = initial_bubble_text_px;
+    model.ui_scale = initial_ui_scale;
     model.bubble_lifetime_secs = initial_bubble_lifetime_secs;
     setUnsignedText(model.bubble_lifetime_text[0..], &model.bubble_lifetime_text_len, @intFromFloat(model.bubble_lifetime_secs));
     model.done_bubble_minutes = initial_done_bubble_minutes;
@@ -3186,6 +3206,13 @@ fn applyMsg(model: *Model, msg: Msg, fx: *Effects) void {
             const home = env_home orelse return;
             const action = remote_runtime.onBackoff(&model.remotes[slot_idx], slot_idx, home);
             runRemoteAction(model, slot_idx, action, fx);
+        },
+        .set_ui_scale => |fraction| {
+            const raw = ui_scale_min + fraction * (ui_scale_max - ui_scale_min);
+            model.ui_scale = clampUiScale(@round(raw / ui_scale_step) * ui_scale_step);
+            _ = fitWindow(model, fx);
+            syncBubbleWindow(model, fx);
+            saveSettings(model);
         },
         .set_bubble_text_size => |fraction| {
             model.bubble_text_px = bubble_text_min_px + fraction * (bubble_text_max_px - bubble_text_min_px);
@@ -3985,6 +4012,21 @@ fn bubbleFontSize(model: *const Model) f32 {
     // Font size is an explicit user preference. The pet scale still controls
     // the bubble geometry, but must not silently override this setting.
     return std.math.clamp(model.bubble_text_px, bubble_text_min_px, bubble_text_max_px);
+}
+
+/// UI size bounds and the step the settings slider snaps to.
+pub const ui_scale_min: f32 = 0.85;
+pub const ui_scale_max: f32 = 1.4;
+const ui_scale_step: f32 = 0.05;
+
+fn clampUiScale(scale: f32) f32 {
+    return std.math.clamp(scale, ui_scale_min, ui_scale_max);
+}
+
+fn uiDensity(scale: f32) canvas.Density {
+    if (scale < 0.95) return .compact;
+    if (scale > 1.1) return .spacious;
+    return .regular;
 }
 
 /// Bubble text size bounds shared by all desktop platforms.
@@ -6764,6 +6806,27 @@ test "settings JSON keeps the language and fits the worst-case font path" {
     const json = settingsJson(&model, &buf).?;
     try std.testing.expectEqual(i18n.Pref.ja, std.meta.stringToEnum(i18n.Pref, hook_server.jsonStringPub(json, "language").?).?);
     try std.testing.expectEqual(ThemePref.light, std.meta.stringToEnum(ThemePref, hook_server.jsonStringPub(json, "theme").?).?);
+}
+
+test "interface size scales text and steps density, bubble heading untouched" {
+    var model: Model = .{};
+    const stock = petdexThemeTokens(&model);
+    try std.testing.expectEqual(canvas.Density.regular, stock.density);
+
+    model.ui_scale = ui_scale_max;
+    const big = petdexThemeTokens(&model);
+    try std.testing.expectEqual(canvas.Density.spacious, big.density);
+    try std.testing.expectApproxEqAbs(stock.typography.body_size * ui_scale_max, big.typography.body_size, 0.001);
+    try std.testing.expectEqual(stock.typography.heading_size, big.typography.heading_size);
+
+    model.ui_scale = ui_scale_min;
+    try std.testing.expectEqual(canvas.Density.compact, petdexThemeTokens(&model).density);
+
+    // Persisted and read back through the same JSON the settings file uses.
+    model.ui_scale = 1.25;
+    var buf: [settings_json_bytes]u8 = undefined;
+    const json = settingsJson(&model, &buf).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 1.25), hook_server.jsonNumberPub(json, "ui_scale").?, 0.001);
 }
 
 test "custom font path round-trips through settings JSON escaping" {

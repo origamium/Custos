@@ -524,6 +524,21 @@ fn themePanel(ui: *AppUi, model: *const Model) AppUi.Node {
     });
 }
 
+/// One slider for app text and control size together. Bubble text keeps
+/// its own slider under Notifications.
+fn uiSizePanel(ui: *AppUi, model: *const Model) AppUi.Node {
+    const fraction: f32 = (model.ui_scale - app.ui_scale_min) / (app.ui_scale_max - app.ui_scale_min);
+    return ui.el(.panel, .{ .style_tokens = .{ .background = .surface, .radius = .md } }, .{
+        ui.row(.{ .padding = 12, .cross = .center, .gap = 12 }, .{
+            ui.column(.{ .grow = 1 }, .{
+                ui.text(.{}, i18n.t("Interface size", "インターフェースの大きさ")),
+                mutedParagraph(ui, i18n.t("Scales chat and settings text along with the controls", "チャットや設定の文字と、ボタンなどの大きさをまとめて変えます")),
+            }),
+            ui.el(.slider, .{ .width = 150, .value = fraction, .on_value = AppUi.valueMsg(.set_ui_scale), .semantics = .{ .label = i18n.t("Interface size", "インターフェースの大きさ") } }, .{}),
+        }),
+    });
+}
+
 /// Navigation is session state; changing pages never changes preferences.
 pub const Page = enum(u8) {
     pets,
@@ -854,6 +869,7 @@ fn usageSection(ui: *AppUi, model: *const Model) AppUi.Node {
 fn appearancePage(ui: *AppUi, model: *const Model) AppUi.Node {
     return ui.column(.{ .gap = 12 }, .{
         themePanel(ui, model),
+        uiSizePanel(ui, model),
         languagePanel(ui, model),
         ui.el(.panel, .{ .style_tokens = .{ .background = .surface, .radius = .md } }, .{
             ui.column(.{ .padding = 12, .gap = 8 }, .{
