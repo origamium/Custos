@@ -639,6 +639,9 @@ pub fn scan(allocator: std.mem.Allocator, home: []const u8) [agent_count]AgentIn
             continue;
         }
         if (info.kind == .hermes and builtin.os.tag == .windows) continue;
+        // `~/.gemini` is Antigravity's too: without the CLI itself, the row
+        // stays absent and nothing writes Gemini CLI's settings.json.
+        if (info.kind == .gemini and !agent_mcp.geminiCliPresent(home)) continue;
         if (info.kind == .cursor or info.kind == .junie or info.kind == .antigravity or info.kind == .devin or info.kind == .grok or info.kind == .copilot or info.kind == .windsurf or info.kind == .amp or info.kind == .droid) continue;
         const dir = switch (info.kind) {
             .claude_code => claudeConfigDir(&dir_buf, home) orelse continue,
@@ -3355,6 +3358,9 @@ test "migrateLegacyHooks rewrites recognized legacy configs at startup" {
     plat.makeDir(home ++ "/.claude");
     plat.makeDir(home ++ "/.codex");
     plat.makeDir(home ++ "/.gemini");
+    // Gemini CLI counts only with its command installed.
+    plat.makeDir(home ++ "/.local/bin");
+    try t.expect(writeFile(home ++ "/.local/bin/gemini", "#!/bin/sh\n"));
     var claude_path_buf: [512]u8 = undefined;
     const claude = std.fmt.bufPrint(&claude_path_buf, "{s}/.claude/settings.json", .{home}) catch unreachable;
     const legacy_claude =
@@ -4295,6 +4301,8 @@ test "MCP alone never claims automatic notifications are configured" {
     const home = ".zig-cache/petdex-mcp-only-notifications";
     _ = plat.deleteTree(home);
     defer _ = plat.deleteTree(home);
+    plat.makeDir(home ++ "/.local/bin");
+    try t.expect(writeFile(home ++ "/.local/bin/gemini", "#!/bin/sh\n"));
     for ([_]AgentKind{ .claude_code, .codex, .gemini, .opencode, .cursor, .junie, .antigravity, .devin, .grok, .copilot, .windsurf, .amp, .droid }) |kind| {
         var dir_buf: [512]u8 = undefined;
         plat.makeDir(agent_mcp.presenceDir(&dir_buf, home, kind.mcpKind().?).?);
@@ -4303,6 +4311,31 @@ test "MCP alone never claims automatic notifications are configured" {
         try t.expect(info.status != .current);
         try t.expectEqual(agent_mcp.Status.current, info.mcp_status.?);
     }
+}
+
+test "an Antigravity-only ~/.gemini is not Gemini CLI" {
+    const home = ".zig-cache/petdex-agy-only-gemini";
+    _ = plat.deleteTree(home);
+    defer _ = plat.deleteTree(home);
+    // A machine with a real `gemini` on a fixed prefix cannot show this.
+    var probe: [768]u8 = undefined;
+    if (plat.findCommand(&probe, home, "gemini") != null) return error.SkipZigTest;
+    plat.makeDir(home ++ "/.gemini/antigravity-cli");
+    // Left behind by a Gemini CLI that is gone: Petdex must leave it alone.
+    const leftover =
+        \\{"hooks":{"BeforeTool":[{"hooks":[{"type":"command","command":"node ${HOME}/.petdex/bin/petdex.js bubble pre gemini"}]}]}}
+    ;
+    try t.expect(writeFile(home ++ "/.gemini/settings.json", leftover));
+
+    const agents = scan(t.allocator, home);
+    try t.expectEqual(HookStatus.absent, agents[@intFromEnum(AgentKind.gemini)].status);
+    try t.expectEqual(agent_mcp.Status.absent, agents[@intFromEnum(AgentKind.gemini)].mcp_status.?);
+    try t.expect(agents[@intFromEnum(AgentKind.antigravity)].status != .absent);
+
+    _ = migrateLegacyHooks(t.allocator, home);
+    const after = readFileAlloc(t.allocator, home ++ "/.gemini/settings.json", 64 * 1024).?;
+    defer t.allocator.free(after);
+    try t.expectEqualStrings(leftover, after);
 }
 
 test "host lifecycle schemas preserve foreign hooks and require all events" {

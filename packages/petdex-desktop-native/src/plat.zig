@@ -269,6 +269,67 @@ pub fn forEachEntry(
     while (it.next(io) catch return) |entry| visit(context, entry.name);
 }
 
+/// The PATH the app inherited; main sets it. A Finder-launched app gets a
+/// bare one, which is why findCommand also tries the install prefixes.
+pub var env_path: ?[]const u8 = null;
+
+/// Where a user CLI lives when the app has no login PATH to find it on:
+/// the inherited PATH, then the prefixes installers and Node version
+/// managers use. Null when none holds `name`.
+pub fn findCommand(buf: []u8, home: []const u8, name: []const u8) ?[]const u8 {
+    const sep: u8 = if (builtin.os.tag == .windows) ';' else ':';
+    if (env_path) |path| {
+        var it = std.mem.tokenizeScalar(u8, path, sep);
+        while (it.next()) |dir| {
+            if (commandIn(buf, dir, name)) |found| return found;
+        }
+    }
+    var dir_buf: [512]u8 = undefined;
+    const in_home = [_][]const u8{ ".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin", "AppData/Roaming/npm" };
+    for (in_home) |sub| {
+        const dir = std.fmt.bufPrint(&dir_buf, "{s}/{s}", .{ home, sub }) catch continue;
+        if (commandIn(buf, dir, name)) |found| return found;
+    }
+    if (builtin.os.tag != .windows) {
+        for ([_][]const u8{ "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin" }) |dir| {
+            if (commandIn(buf, dir, name)) |found| return found;
+        }
+    }
+    // nvm keeps one bin per installed Node version.
+    const versions = std.fmt.bufPrint(&dir_buf, "{s}/.nvm/versions/node", .{home}) catch return null;
+    var search: NvmSearch = .{ .buf = buf, .versions = versions, .name = name };
+    forEachEntry(versions, &search, NvmSearch.visit);
+    return search.found;
+}
+
+fn commandIn(buf: []u8, dir: []const u8, name: []const u8) ?[]const u8 {
+    const suffixes: []const []const u8 = if (builtin.os.tag == .windows) &.{ ".exe", ".cmd" } else &.{""};
+    for (suffixes) |suffix| {
+        const path = std.fmt.bufPrint(buf, "{s}/{s}{s}", .{ dir, name, suffix }) catch continue;
+        // fileSize follows symlinks (npm and Homebrew link their bins) and
+        // turns down a directory that merely shares the name.
+        if (fileSize(path) != null) return path;
+    }
+    return null;
+}
+
+const NvmSearch = struct {
+    buf: []u8,
+    versions: []const u8,
+    name: []const u8,
+    found: ?[]const u8 = null,
+
+    fn visit(self: *NvmSearch, version: []const u8) void {
+        if (self.found != null) return;
+        var dir_buf: [512]u8 = undefined;
+        const dir = std.fmt.bufPrint(&dir_buf, "{s}/{s}/bin", .{ self.versions, version }) catch return;
+        self.found = commandIn(self.buf, dir, self.name);
+    }
+};
+
+/// Where stdout-only CLIs can send a log file they insist on writing.
+pub const null_device = if (builtin.os.tag == .windows) "NUL" else "/dev/null";
+
 pub fn readStdin(buf: []u8) []const u8 {
     if (comptime builtin.os.tag == .windows) return readStdinWindows(buf);
     return readStdinPortable(buf);
@@ -465,6 +526,31 @@ fn hasCompleteJsonPayload(bytes: []const u8) bool {
         return true;
     }
     return false;
+}
+
+test "findCommand looks past a bare PATH into home prefixes and nvm" {
+    var test_dir = std.testing.tmpDir(.{});
+    defer test_dir.cleanup();
+    var home_buf: [256]u8 = undefined;
+    const home = try std.fmt.bufPrint(&home_buf, ".zig-cache/tmp/{s}", .{test_dir.sub_path[0..]});
+    const saved = env_path;
+    defer env_path = saved;
+    env_path = "/nonexistent-petdex-bin";
+
+    var buf: [512]u8 = undefined;
+    try std.testing.expect(findCommand(&buf, home, "petdex-test-cli") == null);
+
+    var path_buf: [512]u8 = undefined;
+    const nvm_bin = try std.fmt.bufPrint(&path_buf, "{s}/.nvm/versions/node/v22.0.0/bin", .{home});
+    makeDir(nvm_bin);
+    const nvm_cli = try std.fmt.bufPrint(&path_buf, "{s}/.nvm/versions/node/v22.0.0/bin/petdex-test-cli", .{home});
+    try std.testing.expect(writeFile(nvm_cli, "#!/bin/sh\n"));
+    try std.testing.expectEqualStrings(nvm_cli, findCommand(&buf, home, "petdex-test-cli").?);
+
+    // A directory of the same name is not a command.
+    const local_dir = try std.fmt.bufPrint(&path_buf, "{s}/.local/bin/petdex-test-cli", .{home});
+    makeDir(local_dir);
+    try std.testing.expect(std.mem.endsWith(u8, findCommand(&buf, home, "petdex-test-cli").?, "v22.0.0/bin/petdex-test-cli"));
 }
 
 test "complete JSON detection ignores braces inside strings" {

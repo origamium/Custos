@@ -10,7 +10,7 @@ Desktop now has **19 direct integration rows**, **13 MCP installers**, and usage
 | --- | --- | --- | --- |
 | Claude Code | Lifecycle hooks | Yes | Global/project disable settings and installed host version govern delivery |
 | Codex | Hooks plus hooks feature setting | Yes | Restart required; remote watcher remains a separate fallback |
-| Gemini CLI | Lifecycle hooks | Yes | Host notification events determine waiting state |
+| Gemini CLI | Lifecycle hooks | Yes | Host notification events determine waiting state. Detected only with the `gemini` command or `GEMINI_CLI_HOME`; `~/.gemini` alone is Antigravity's |
 | OpenCode | Event plugin | Yes | Existing V1/V2 config shape and active JSONC file are retained |
 | Qoder | Dedicated hooks across supported config roots | No | Existing hook integration |
 | Kimi Code | Dedicated TOML hooks | No | Existing hook integration |
