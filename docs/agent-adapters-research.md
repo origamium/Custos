@@ -31,7 +31,7 @@ commands, sessions, the gateway lifecycle, and messages:
 No tool name appears in any payload, and nothing fires when a tool
 succeeds or fails.
 
-Petdex's entire model is tool-driven. `PreToolUse` gives `running` and
+Custos's entire model is tool-driven. `PreToolUse` gives `running` and
 `review`, `PostToolUse` gives `idle`, a failure gives `failed`. Without
 tool events we could drive `jumping` on a new command and `waving` on
 shutdown, and the pet would sit idle through all the work in between.
@@ -39,14 +39,14 @@ shutdown, and the pet would sit idle through all the work in between.
 There is a second reason worth stating plainly: OpenClaw is a gateway that
 orchestrates Claude Code, Codex and OpenCode as backends. It is not a peer
 to them. A user running OpenClaw is already running one of the agents
-Petdex supports, and the pet already reacts to that agent directly.
+Custos supports, and the pet already reacts to that agent directly.
 Integrating the orchestrator would double-count the same work.
 
 ## The three that work
 
 ### Kimi Code (#290)
 
-The closest to what Petdex already knows how to do.
+The closest to what Custos already knows how to do.
 
 - Config: `~/.kimi-code/config.toml`, overridable with `KIMI_CODE_HOME`
 - Hooks: a `[[hooks]]` array inside `config.toml`, with `event`,
@@ -127,7 +127,7 @@ field lists, and guessing field names is how this goes wrong.
 None of these can ship until the icon registry has room.
 
 `src/runtime/canvas_limits.zig:105` in the SDK sets
-`max_registered_canvas_images = 16`, and slots are runtime-wide. Petdex
+`max_registered_canvas_images = 16`, and slots are runtime-wide. Custos
 already uses 1 for the spritesheet, 9/10/11/15/16 for agent icons, 13 for
 the avatar and 14 for the bubble tail. Slot 16 went to Qoder in #629, so
 a sixth agent has nowhere to put its icon.
@@ -141,12 +141,12 @@ Three ways out:
    1MB per-image ceilings.
 2. Raise the cap in the SDK. We own that fork and just merged into it, so
    it is available, but it is a runtime-wide limit and this is a
-   Petdex-specific packing problem.
+   Custos-specific packing problem.
 3. Register only the agents actually installed. Most machines have one or
    two. Correct in spirit, but it adds churn to a path that runs once and
    still breaks for someone with six agents installed.
 
-Option 1 is the one to take. It is local to Petdex, follows a pattern
+Option 1 is the one to take. It is local to Custos, follows a pattern
 already in the file, and removes the ceiling rather than raising it.
 
 ## Cost

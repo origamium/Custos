@@ -83,7 +83,7 @@ token to the public consumer endpoint.
 The inspected saved token was expired. An actual request returned HTTP 401
 with an invalid/expired authentication error. No refresh token was redeemed.
 The upstream storage implementation explicitly coordinates single-use refresh
-tokens with a file lock, so a Petdex reader should continue to leave credential
+tokens with a file lock, so a Custos reader should continue to leave credential
 renewal to Grok itself.
 
 ### Official CLI / ACP
@@ -212,14 +212,14 @@ source-verified, not successful live account results in this audit.
    Percentage used, fraction remaining, session tokens, purchased credits and
    shared subscription pools are distinct quantities.
 4. Verify Grok and Gemini again after their own clients restore valid
-   authentication. Do not have Petdex rotate their refresh tokens. Test
+   authentication. Do not have Custos rotate their refresh tokens. Test
    multiple accounts, missing/zero fields, ended periods, 401/403/429 responses
    and log rotation before shipping polling.
 5. Kimi and Qoder have concrete first-party integration paths, but need a
    signed-in installation for live verification. CodeBuddy's programmatic path
    needs further evidence.
 
-Investigation covered existing Petdex code, installed CLI help/protocol,
+Investigation covered existing Custos code, installed CLI help/protocol,
 first-party source and docs, relevant config/cache/log files, scoped Keychain
 queries, actual vendor HTTP responses and authenticated browser UIs. No model
 generation was requested. Product code and user agent settings were not changed.

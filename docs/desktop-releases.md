@@ -91,7 +91,7 @@ Download `SHA256SUMS` and the assets into one directory, then run
 The macOS build also checks code signatures, stapled tickets, and Gatekeeper
 acceptance before uploading. The app is notarized and stapled **before** it goes
 into the DMG, and the DMG is then signed, notarized and stapled too. Updates use
-the stapled `.app` ZIP; new installs use the DMG and drag Petdex to Applications.
+the stapled `.app` ZIP; new installs use the DMG and drag Custos to Applications.
 
 A release in a fork does not redirect petdex.dev or the app's existing upstream
 update links to that fork. Download fork releases from the fork's Releases page;

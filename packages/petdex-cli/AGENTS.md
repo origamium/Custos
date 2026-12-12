@@ -1,6 +1,6 @@
 # petdex - Agent Guide
 
-`petdex` is the catalog CLI for [Petdex](https://petdex.dev): browse, install, submit, and edit animated pixel-art pets (mascots) for coding agents, from the terminal. It installs pets into `~/.petdex/pets/` and `~/.codex/pets/`, and submits new pets to the gallery. The floating mascot itself ships as the separate **Petdex Desktop app** (petdex.dev/download), which installs agent hooks from its own Settings window and updates itself; this CLI is the catalog client. Reach for it when a user wants to install a pet, publish a pet they created, or edit one they own.
+`petdex` is the catalog CLI for [Custos](https://petdex.dev): browse, install, submit, and edit animated pixel-art pets (mascots) for coding agents, from the terminal. It installs pets into `~/.petdex/pets/` and `~/.codex/pets/`, and submits new pets to the gallery. The floating mascot itself ships as the separate **Custos Desktop app** (petdex.dev/download), which installs agent hooks from its own Settings window and updates itself; this CLI is the catalog client. Reach for it when a user wants to install a pet, publish a pet they created, or edit one they own.
 
 ## Install
 
@@ -30,7 +30,7 @@ The published name is plain `petdex` (unscoped, no `@crafter/` prefix). Requires
 
 Internal commands (invoked by tooling, not by hand): `petdex bubble <pre|post|stop>` is the hot-path hook runner agents call on tool events, and `petdex mcp-server` is the MCP server subprocess for MCP-capable agents (Codex, Claude Code, Cursor, Gemini, Junie, Antigravity, OpenCode, Devin CLI, Grok CLI, …). Set `PETDEX_MCP_AGENT` so bubbles and usage land under the right logo. Both bypass help/telemetry output on purpose.
 
-Removed in v1.0.0: `init`, `up`, `down`, `toggle`, `desktop`, `update`, `doctor`, `hooks`, and `install desktop`. Running them prints a pointer to the Petdex Desktop app, which now owns hooks, lifecycle, and updates. `select` is gone too (pick the active mascot in the desktop app's Settings).
+Removed in v1.0.0: `init`, `up`, `down`, `toggle`, `desktop`, `update`, `doctor`, `hooks`, and `install desktop`. Running them prints a pointer to the Custos Desktop app, which now owns hooks, lifecycle, and updates. `select` is gone too (pick the active mascot in the desktop app's Settings).
 
 ## Usage patterns
 
@@ -63,15 +63,15 @@ Removed in v1.0.0: `init`, `up`, `down`, `toggle`, `desktop`, `update`, `doctor`
 | Get a pet onto this machine | `petdex install <slug>` (deduped, multiple slugs OK) |
 | Publish/share a pet | `petdex login`, then `petdex submit <path>` |
 | Update a published pet's text or sprite | `petdex edit <slug> [flags]` |
-| Show/hide the mascot, wire agent hooks, diagnose | Not this CLI: use the Petdex Desktop app (petdex.dev/download); its Settings installs hooks per agent |
-| Choose the active mascot | Petdex Desktop Settings (hover the pet, Cmd+,) |
+| Show/hide the mascot, wire agent hooks, diagnose | Not this CLI: use the Custos Desktop app (petdex.dev/download); its Settings installs hooks per agent |
+| Choose the active mascot | Custos Desktop Settings (hover the pet, Cmd+,) |
 | Create a brand-new pet | Not this CLI: type `/pet` in the ChatGPT desktop app, then `petdex submit` the export |
 
 ## Common mistakes
 
 - Wrong: `npm install @crafter/petdex` or `npm install petdex-cli`. Correct: `npm install -g petdex` (the package is unscoped `petdex`).
 - Wrong: treating the npx confirmation `Need to install the following packages: petdex@x` as a hang. Correct: use `npx -y petdex ...` in scripts and agent runs.
-- Wrong: `petdex init` / `petdex doctor` / `petdex hooks install` / `petdex select` from pre-1.0 docs. Those commands were removed in v1.0.0; mascot lifecycle and hooks live in the Petdex Desktop app.
+- Wrong: `petdex init` / `petdex doctor` / `petdex hooks install` / `petdex select` from pre-1.0 docs. Those commands were removed in v1.0.0; mascot lifecycle and hooks live in the Custos Desktop app.
 - Wrong: running on Node < 20 (npm engine error). Correct: upgrade Node (`nvm install 20`).
 - Wrong: `petdex submit` in a headless/CI session without prior auth. `petdex login` needs a browser for the OAuth callback; sign in interactively first (tokens persist in the OS keychain, service `petdex-cli`).
 - Wrong: submitting a folder without `pet.json` + `spritesheet.webp` (or `.png`) at its root, or a sprite that is not an 8x9 grid (1536x1872) or v2 8x11 grid (1536x2288, the ChatGPT export shape), or a clean scale of either. The register step rejects it (`invalid_spritesheet`).

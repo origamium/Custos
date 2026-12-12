@@ -1,8 +1,10 @@
 <div align="center">
 
-<img src="public/brand/petdex-desktop-icon.png" alt="Petdex" width="120" />
+<img src="public/brand/petdex-desktop-icon.png" alt="Custos" width="120" />
 
-<h1>Petdex</h1>
+<h1>Custos</h1>
+
+<img width="764" height="573" alt="スクリーンショット 2026-11-26 19 39 46" src="https://github.com/user-attachments/assets/561003f5-46ee-4123-8d2a-827aadd8b945" />
 
 <p>
   Animated desktop companions for your coding agents.
@@ -13,7 +15,7 @@
 <p>
   <a href="https://petdex.dev"><strong>petdex.dev</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://petdex.dev/built-with">Built with Petdex</a>
+  <a href="https://petdex.dev/built-with">Built with Custos</a>
   &nbsp;·&nbsp;
   <a href="https://discord.gg/byhubdyBTe">Discord</a>
   &nbsp;·&nbsp;
@@ -29,11 +31,13 @@
 
 </div>
 
+English | [日本語](./README.ja.md)
+
 ---
 
-## What is Petdex
+## What is Custos
 
-Petdex is three things working together:
+Custos is three things working together:
 
 1. **A web gallery** at [petdex.dev](https://petdex.dev) where the community submits, reviews, and showcases animated pets in the Codex sprite format.
 2. **A CLI** that installs any pet on your machine with one command and ships them straight into Codex.
@@ -41,10 +45,10 @@ Petdex is three things working together:
 
 Every pet is a folder. Every folder is a Pokédex entry. Every entry is one `npx petdex install` away.
 
-> This repository is a heavily extended fork of [crafter-station/petdex](https://github.com/crafter-station/petdex).
-> The gallery, CLI and pet format stay compatible with upstream; most of the changes are in the desktop app, described below.
+> Custos started as a fork of [crafter-station/petdex](https://github.com/crafter-station/petdex) and is now an independent project.
+> The pet format stays compatible with Petdex.
 
-## What's different in this fork
+## Features
 
 The desktop app (`packages/petdex-desktop-native`) was rebuilt on [Native SDK](https://github.com/vercel-labs/native) with no WebView and no Node sidecar, and grew from a floating mascot into a small companion for agent work.
 
@@ -53,7 +57,9 @@ The desktop app (`packages/petdex-desktop-native`) was rebuilt on [Native SDK](h
 - **Chat with the pet.** Click the pet to talk to it through ChatGPT or a local OpenAI-compatible server (LM Studio, Ollama). The persona comes from `pet.json`, an optional `persona.md`, or `~/.petdex/personas/<slug>.md`. History is kept in a local SQLite database, and the pet can remember a few facts you ask it to. Double-click for a catch-up on your agents.
 - **Pet speaks first (opt-in).** Small talk every few minutes, and a nudge when an agent needs you. Both are off by default and silent while chat is closed or Focus Mode is on.
 - **Timer.** A persistent Pomodoro and countdown timer under the chat. The pet announces completions in its own voice, and you can drive the timer from chat (`25分タイマー始めて`, `timer start`).
-- **Usage limits (macOS).** A column beside the pet shows how much of each agent's five-hour and weekly limits is used, and when they reset. The pet knows the numbers too.
+- **Usage limits (macOS).** A column beside the pet shows how full each agent's tightest limit is. Click a row for every window and when it resets, including Claude Code's per-model weekly limits. The pet knows the numbers too.
+- **Flock.** A window with one body per running agent, each in its own state. Click one that came from Herdr to focus its pane.
+- **Menus.** The pet's right-click menu and the menu-bar extra show or hide the chat, timer, bubbles, Flock and usage limits, and hold Focus Mode, the waiting sound and Clear Notifications.
 - **MCP server.** A bundled Node 20+ server (`petdex_set_state`, `petdex_show_bubble`, `petdex_report_usage`, `petdex_status`, `petdex_get_sessions`) gives agents optional controls and readback. Installers exist for 13 hosts.
 - **Remote agents over SSH.** Agents on other machines drive the same pet through a supervised reverse tunnel. See the [desktop README](./packages/petdex-desktop-native/README.md#remote-agents-ssh).
 - **Languages and appearance.** English and Japanese UI, Auto / Light / Dark, pet size from 0.4× to 2×, and multi-display aware placement.
@@ -70,8 +76,9 @@ npx petdex install boba
 
 You should see `~/.petdex/pets/boba/` with `pet.json` and a spritesheet.
 
-2. Get the desktop app from [petdex.dev/download](https://petdex.dev/download). It
-   This fork's releases are Apple Silicon macOS only (Linux and Windows build from source, see the desktop README).
+2. Download `Petdex-arm64.dmg` from the [latest release](https://github.com/origamium/petdex/releases/latest).
+   It is signed and notarized, for Apple Silicon Macs only (Linux and Windows build from source, see the desktop README).
+   Settings → General checks for later versions.
 
 3. Open it, then hit <kbd>Cmd</kbd>+<kbd>,</kbd> over the pet to open Settings.
    Pick your pet under **Pets**, and connect your coding agents under **Connections**
@@ -87,10 +94,10 @@ makes. Click it to chat.
 | Browse pets | Visit [petdex.dev](https://petdex.dev) |
 | Install a pet | `npx petdex install <slug>` |
 | Switch active mascot | Open Settings in the desktop app (<kbd>Cmd</kbd>+<kbd>,</kbd>) |
-| Run the desktop floater | Download it from [petdex.dev/download](https://petdex.dev/download) |
+| Run the desktop app | Download it from [Releases](https://github.com/origamium/petdex/releases/latest) |
 | Chat with your pet | Click it, or press <kbd>Cmd</kbd>+<kbd>K</kbd> |
 | Connect a coding agent | Settings → Connections |
-| Make a pet | Use the `hatch-pet` skill inside Codex, or build one with the [Petdex creator tools](https://petdex.dev/create) |
+| Make a pet | Use the `hatch-pet` skill inside Codex, or build one with the [Custos creator tools](https://petdex.dev/create) |
 | Submit a pet | `npx petdex submit ./my-pet/` or drop it through the web submitter |
 | Join the community | [Discord](https://discord.gg/byhubdyBTe) |
 
@@ -98,13 +105,13 @@ Full CLI reference: [`packages/petdex-cli/README.md`](./packages/petdex-cli/READ
 
 ## For builders
 
-If you want to build on top of Petdex (a desktop client, a wearable, an SDK, a Discord bot, anything), you have two stable surfaces:
+If you want to build on top of Custos (a desktop client, a wearable, an SDK, a Discord bot, anything), you have two stable surfaces:
 
 - **The HTTP API.** `petdex.dev/api/manifest` returns every approved pet with its slug, spritesheet URL, animation states, and metadata.
 - **The pet package format.** Every pet is a `pet.json` plus a `spritesheet.{webp,png}` rendered as an 8x9 grid of 192x208 frames, or the v2 8x11 grid.
 - **The local desktop surfaces.** The desktop app listens on `127.0.0.1:7777` for token-gated agent hooks, and ships an MCP server for agents that want to set state, show a bubble, report usage or read back their session cards. See [`docs/agent-integration-support.md`](./docs/agent-integration-support.md).
 
-21 open-source and source-available projects already build on these. See [petdex.dev/built-with](https://petdex.dev/built-with) for the catalog, then [submit yours via the issue template](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
+See [petdex.dev/built-with](https://petdex.dev/built-with) for projects that build on these, then [submit yours via the issue template](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
 
 ## Architecture
 
@@ -119,7 +126,7 @@ petdex
 ├── packages/
 │   ├── petdex-cli/            npm `petdex` catalog client (auth, list, install, submit)
 │   ├── petdex-desktop-native/ Native SDK (Zig) desktop pet (released for Apple Silicon macOS; Linux/Windows from source): hooks, chat, timer, usage, MCP, SSH remotes
-│   └── discord-bot/           Discord.js bot for the Petdex server
+│   └── discord-bot/           Discord.js bot for the Custos server
 ├── docs/                      Agent integration support, verification notes, ChatGPT pet integration
 ├── public/built-with/         Screenshots for the community page
 ├── public/brand/              Logos, OS icons, Discord icon
@@ -165,13 +172,13 @@ The native renderer supports nine state rows: `idle`, `running-right`, `running-
 ## Contribute
 
 - **Submit a pet:** [petdex.dev/submit](https://petdex.dev/submit) or `npx petdex submit <path>`.
-- **List your project:** open a [Built with Petdex issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
+- **List your project:** open a [Built with Custos issue](https://github.com/origamium/petdex/issues/new?template=built-with.yml).
 - **Fix a bug or add a feature:** read [`CONTRIBUTING.md`](./CONTRIBUTING.md), then open a PR.
 - **Hang out:** [Discord](https://discord.gg/byhubdyBTe) has channels for shipping (`#wip`, `#ship-or-sink`), feedback (`#cli-feedback`), and showcases (`#showcase`).
 
 ## Pet IP and takedowns
 
-Pets are user-submitted fan art. Petdex does not claim rights to any underlying IP. If you hold rights to a character and want a pet removed, file a [takedown request](https://github.com/origamium/petdex/issues/new?template=takedown.yml) and we review within 48 hours.
+Pets are user-submitted fan art. Custos does not claim rights to any underlying IP. If you hold rights to a character and want a pet removed, file a [takedown request](https://github.com/origamium/petdex/issues/new?template=takedown.yml) and we review within 48 hours.
 
 ## License
 
@@ -181,7 +188,7 @@ The source code is [MIT](./LICENSE). Pet assets are owned by their submitters un
 
 <div align="center">
 
-Fork maintained by <a href="https://github.com/origamium">origamium</a>.
-Original Petdex by <a href="https://crafter.run">Crafter Station</a>, lead <a href="https://x.com/RaillyHugo">@RaillyHugo</a>.
+Maintained by <a href="https://github.com/origamium">origamium</a>.
+Based on Petdex by <a href="https://crafter.run">Crafter Station</a>, lead <a href="https://x.com/RaillyHugo">@RaillyHugo</a>.
 
 </div>

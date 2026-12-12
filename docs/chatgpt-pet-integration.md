@@ -8,7 +8,7 @@ shape, not from zero.
 
 ## Status: correct link, feature gated off
 
-The link Petdex builds satisfies every rule the app's parser enforces. It still
+The link Custos builds satisfies every rule the app's parser enforces. It still
 does nothing, because the modal that consumes it sits behind a Statsig gate that
 is currently off. Verified by firing a real link at a real install: ChatGPT
 takes focus, no modal appears, nothing is written to disk.
@@ -34,7 +34,7 @@ codex://pets/install?name=…&description=…&imageUrl=…&spriteVersionNumber=�
 | `imageUrl` | required, must parse as a URL with protocol `https:` |
 | `spriteVersionNumber` | must coerce to `1` or `2`; defaults to `1` |
 
-`spriteVersionNumber` is the one that bit us: Petdex ships v2 atlases, and
+`spriteVersionNumber` is the one that bit us: Custos ships v2 atlases, and
 omitting it defaults the app to layout 1, which misreads every frame. It was
 absent from the original builder because that was inferred from a JSON-LD
 `InstallAction` on `chatgpt.com/s/sharepet_<id>`, which does not carry it.
@@ -49,7 +49,7 @@ Separate from the URL parse, the asset fetch enforces:
   split on `;`, so a charset suffix is fine).
 - 20 MB ceiling, checked against `Content-Length` and again while streaming.
 
-Petdex assets satisfy all three today: `assets.petdex.dev` answers 200 with
+Custos assets satisfy all three today: `assets.petdex.dev` answers 200 with
 `image/webp`, largest sheet ~2.7 MB.
 
 ## Why a correct link still does nothing
@@ -137,7 +137,7 @@ find ~/Library -iname "*.webp" -newermt "-5 minutes" 2>/dev/null | grep -i opena
 
 ## The reverse direction already works
 
-Petdex reads ChatGPT's pets with no conversion: same atlas, same 9 state rows,
+Custos reads ChatGPT's pets with no conversion: same atlas, same 9 state rows,
 same frame counts, measured cell by cell. `~/.codex/pets/` is a root the desktop
 app scans directly, and the CLI writes both roots on install. So a pet acquired
 either way shows up in both places, and `petdex://<slug>` is the path that
