@@ -1,8 +1,8 @@
 # petdex
 
-The Petdex CLI: browse, install, and submit animated pets for your coding agents from your terminal.
+The Custos CLI: browse, install, and submit animated pets for your coding agents from your terminal.
 
-The pets themselves are shown by [Petdex Desktop](https://petdex.dev/download), which
+The pets themselves are shown by [Custos Desktop](https://petdex.dev/download), which
 connects your agents from its own Settings window. This CLI is the catalog client.
 
 - **Gallery & docs:** <https://petdex.dev>
@@ -33,12 +33,12 @@ petdex whoami                      # confirm signed-in identity
 petdex logout                      # clear stored credentials
 ```
 
-After installing a pet, pick the active mascot in Petdex Desktop: hover the pet and
+After installing a pet, pick the active mascot in Custos Desktop: hover the pet and
 press <kbd>Cmd</kbd>+<kbd>,</kbd> to open Settings.
 
 ## Desktop app
 
-The floating mascot ships as the **Petdex desktop app**, not through this CLI. The app installs agent hooks from its Settings window (one click per agent) and updates itself. Download it at <https://petdex.dev/download>.
+The floating mascot ships as the **Custos desktop app**, not through this CLI. The app installs agent hooks from its Settings window (one click per agent) and updates itself. Download it at <https://petdex.dev/download>.
 
 The `init`, `up`, `down`, `toggle`, `desktop`, `update`, `doctor`, and `hooks` commands were removed in v1.0.0; running them prints a pointer to the app.
 
@@ -70,7 +70,7 @@ Per submission the CLI:
 
 1. Builds a clean zip in memory from `pet.json` + `spritesheet.{webp,png}`.
 2. Calls `POST /api/cli/submit` with a Clerk OAuth bearer to get presigned R2 PUT URLs (60s TTL).
-3. PUTs the three files to Cloudflare R2 directly. No body passes through Petdex servers.
+3. PUTs the three files to Cloudflare R2 directly. No body passes through Custos servers.
 4. Calls `POST /api/cli/submit/register` to record the submission as `pending`. Identity comes from the verified token, never from the body.
 
 A spinner shows progress per pet; a summary lists failures with reasons. Slugs auto-deduplicate (`boba` → `boba-2` → `boba-3` → …) so submissions never rebote on collisions.
@@ -110,7 +110,7 @@ This CLI distributes pets. It does not generate them.
 the folder it writes: `petdex submit ~/.codex/pets/<slug>`.
 
 **From a ChatGPT pet export.** ChatGPT exports a 1536x2288 spritesheet, which is the
-same atlas Petdex reads: nine state rows, matching frame counts. Download the PNG and
+same atlas Custos reads: nine state rows, matching frame counts. Download the PNG and
 drop it on <https://petdex.dev/submit>. The grid is measured for you and the `pet.json`
 the export omits is generated before you name it.
 

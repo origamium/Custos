@@ -64,11 +64,11 @@ Pets 通知・MCP 連携の監査（2026-09-17）
 
 **2. [P1・コード／仕様で確認] 自動フックを削除しても MCP が代わりにイベントを受け取るわけではない**
 
-[agent_hooks.zig](../packages/petdex-desktop-native/src/agent_hooks.zig) の `installClaude`（701 行付近）、`installGemini`、`installCodex`、`installOpencode`（1899 行付近）は MCP 設定を書いた後に Petdex の hooks／plugin を取り除く。一方、[mcp-server.ts](../packages/petdex-cli/src/hooks/mcp-server.ts) は `tools/call` を待つサーバーで、ホストの tool start、permission request、turn completion、turn failure を購読していない。
+[agent_hooks.zig](../packages/petdex-desktop-native/src/agent_hooks.zig) の `installClaude`（701 行付近）、`installGemini`、`installCodex`、`installOpencode`（1899 行付近）は MCP 設定を書いた後に Custos の hooks／plugin を取り除く。一方、[mcp-server.ts](../packages/petdex-cli/src/hooks/mcp-server.ts) は `tools/call` を待つサーバーで、ホストの tool start、permission request、turn completion、turn failure を購読していない。
 
 ツール説明の「before and after every tool use」「starts or finishes a meaningful step」はモデルへの依頼にすぎない。MCP の tools はモデルが選んで呼び出す機能であり、登録しただけではライフサイクル通知にならない。Claude Code の `PermissionRequest`、`Stop`、`StopFailure` などは別の hooks インターフェースである。[MCP Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)、[Claude Code hooks](https://code.claude.com/docs/en/hooks-guide)。
 
-モデルが Petdex を呼ばないターン、承認画面で止まった時、API エラーでモデルが返答できない時、中断・異常終了を確実には検出できない。従来の通知の代替としては未達。自動イベントを送る hooks／plugin／監視アダプターを維持し、MCP は任意の説明文や操作を補う役割にする必要がある。SSH Codex の既存 watcher は残っているため、この指摘を「すべての Codex 経路で監視が消えた」とは解釈しないこと。
+モデルが Custos を呼ばないターン、承認画面で止まった時、API エラーでモデルが返答できない時、中断・異常終了を確実には検出できない。従来の通知の代替としては未達。自動イベントを送る hooks／plugin／監視アダプターを維持し、MCP は任意の説明文や操作を補う役割にする必要がある。SSH Codex の既存 watcher は残っているため、この指摘を「すべての Codex 経路で監視が消えた」とは解釈しないこと。
 
 **3. [P1・送信 payload で再現] MCP では会話ごとの承認待ち・失敗を表現できない**
 
@@ -130,7 +130,7 @@ Antigravity CLI も公式仕様に secure keyring が記載されている。イ
 
 **10. [P2・再現／公式仕様] 接続判定と OS 対応に抜けがある**
 
-[agent_mcp.zig](../packages/petdex-desktop-native/src/agent_mcp.zig) の `entryLooksCurrent`／`tomlHasPetdex` は主に command と args を見るだけで、起動、tools/list、デスクトップまでの疎通を確認しない。Devin 用の正しい entry に `disabled:true` を加えても `.current` となることを再現した。Devin はこのフラグで接続を無効化する仕様なので、接続中の表示と実際が食い違う。[Devin MCP configuration](https://docs.devin.ai/cli/extensibility/mcp/configuration)。
+[agent_mcp.zig](../packages/petdex-desktop-native/src/agent_mcp.zig) の `entryLooksCurrent`／`tomlHasCustos` は主に command と args を見るだけで、起動、tools/list、デスクトップまでの疎通を確認しない。Devin 用の正しい entry に `disabled:true` を加えても `.current` となることを再現した。Devin はこのフラグで接続を無効化する仕様なので、接続中の表示と実際が食い違う。[Devin MCP configuration](https://docs.devin.ai/cli/extensibility/mcp/configuration)。
 
 同じ公式仕様では Devin の Windows 保存先は `%APPDATA%\devin\mcp_config.json` だが、現在の `presenceDir(.devin)` は全 OS で `~/.config/devin`。Windows では検出も設定の書き込み先も合わない。Windows／Linux の実クライアント試験は今回行っていない。GUI 起動時の `npx`／Node.js の PATH、offline、起動 timeout、project override、無効化・承認設定も別途確認が必要。
 
