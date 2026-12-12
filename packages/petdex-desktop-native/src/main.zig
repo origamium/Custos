@@ -128,7 +128,7 @@ pub const Msg = union(enum) {
     usage_copilot_response: native_sdk.EffectResponse,
     usage_cursor_response: native_sdk.EffectResponse,
     usage_grok_response: native_sdk.EffectResponse,
-    usage_antigravity_response: native_sdk.EffectResponse,
+    usage_antigravity_done: native_sdk.EffectExit,
     usage_gemini_project_response: native_sdk.EffectResponse,
     usage_gemini_quota_response: native_sdk.EffectResponse,
     usage_claude_response: native_sdk.EffectResponse,
@@ -236,7 +236,7 @@ pub const Msg = union(enum) {
     dismiss_bubble: u64,
     noop,
 
-    pub const view_unbound = .{ "frame_tick", "poll_tick", "bubble_tick", "frame_clock", "cycle_state", "native_drag_watchdog", "chime_done", "quit_app", "toggle_focus_mode", "shuffle_pet", "dsh_install_done", "dsh_remove_done", "remote_line", "remote_done", "remote_backoff", "update_boot_check", "update_response", "homebrew_done", "homebrew_timeout", "brew_command_copied", "auth_token_response", "auth_avatar_response", "auth_preview_response", "auth_library_done", "chat_line", "chat_response", "chat_models_response", "chatgpt_token_response", "usage_copilot_response", "usage_cursor_response", "usage_grok_response", "usage_antigravity_response", "usage_gemini_project_response", "usage_gemini_quota_response", "usage_claude_response" };
+    pub const view_unbound = .{ "frame_tick", "poll_tick", "bubble_tick", "frame_clock", "cycle_state", "native_drag_watchdog", "chime_done", "quit_app", "toggle_focus_mode", "shuffle_pet", "dsh_install_done", "dsh_remove_done", "remote_line", "remote_done", "remote_backoff", "update_boot_check", "update_response", "homebrew_done", "homebrew_timeout", "brew_command_copied", "auth_token_response", "auth_avatar_response", "auth_preview_response", "auth_library_done", "chat_line", "chat_response", "chat_models_response", "chatgpt_token_response", "usage_copilot_response", "usage_cursor_response", "usage_grok_response", "usage_antigravity_done", "usage_gemini_project_response", "usage_gemini_quota_response", "usage_claude_response" };
 };
 
 pub const Model = struct {
@@ -3143,7 +3143,7 @@ fn applyMsg(model: *Model, msg: Msg, fx: *Effects) void {
         .usage_copilot_response => |response| onUsageResponse(model, .copilot, response, usage_mod.windowsFromCopilot, fx),
         .usage_cursor_response => |response| onUsageResponse(model, .cursor, response, usage_mod.windowsFromCursor, fx),
         .usage_grok_response => |response| onUsageResponse(model, .grok, response, usage_mod.windowsFromGrokCredits, fx),
-        .usage_antigravity_response => |response| onUsageResponse(model, .antigravity, response, usage_mod.windowsFromAntigravityQuota, fx),
+        .usage_antigravity_done => |exit| onAgyUsageDone(model, exit, fx),
         .usage_gemini_project_response => |response| onGeminiProjectResponse(model, response, fx),
         .usage_gemini_quota_response => |response| onUsageResponse(model, .gemini, response, usage_mod.windowsFromGeminiQuota, fx),
         .usage_claude_response => |response| onUsageResponse(model, .@"claude-code", response, usage_mod.windowsFromClaudeUsage, fx),
@@ -4048,6 +4048,13 @@ fn hookSlot(model: *const Model, id: u64) ?usize {
 
 /// Hand the simulation the conversations that should be on screen.
 fn syncHookSim(model: *Model) void {
+    // The newest Antigravity bubble names the model, and so the quota pool,
+    // its usage row reads. The last one seen stays after the bubble goes.
+    for (model.bubbles[0..model.bubbles_len]) |*bubble| {
+        if (bubble.model_len > 0 and std.mem.eql(u8, bubble.agent[0..bubble.agent_len], "antigravity")) {
+            model.usage.setModel(.antigravity, bubble.modelSlice());
+        }
+    }
     var entries: [hook_server.max_bubbles]bubble_sim.Entry = undefined;
     var n: usize = 0;
     if (model.bubbles_enabled and !model.focus_mode) {
@@ -4818,10 +4825,11 @@ fn refreshUsage(model: *Model, fx: *Effects, now: i64) void {
 }
 
 /// The agents' own endpoints, with the sign-ins their own apps keep.
-/// Without one, that row stays hidden. Grok's and Antigravity's tokens
-/// only count while unexpired: refreshing them is the CLIs' job. Claude
-/// Code's endpoint adds the per-model weekly limits its relay never
-/// carries; without it the relay's row stays.
+/// Without one, that row stays hidden. Grok's token only counts while
+/// unexpired: refreshing it is the CLI's job. Antigravity is asked through
+/// agy itself, which refreshes its own sign-in. Claude Code's endpoint adds
+/// the per-model weekly limits its relay never carries; without it the
+/// relay's row stays.
 fn fetchUsage(model: *Model, fx: *Effects, home: []const u8) void {
     if (usageFetchReady(model, .copilot)) {
         var token_buf: [256]u8 = undefined;
@@ -4876,23 +4884,24 @@ fn fetchUsage(model: *Model, fx: *Effects, home: []const u8) void {
 
     // Each host's own account is authoritative; sharing a Google provider
     // does not mean the user selected the same account in both products.
+    // agy writes a log file per run unless told where; every five minutes
+    // that would bury its own logs.
     if (usageFetchReady(model, .antigravity)) {
-        var agy_tok_buf: [2048]u8 = undefined;
-        var agy_auth_buf: [2100]u8 = undefined;
-        if (usage_mod.antigravityToken(&agy_tok_buf, model.usage.now_s)) |token| {
-            const headers = [_]std.http.Header{
-                .{ .name = "authorization", .value = std.fmt.bufPrint(&agy_auth_buf, "Bearer {s}", .{token}) catch return },
-                .{ .name = "content-type", .value = "application/json" },
-                .{ .name = "user-agent", .value = "antigravity" },
-            };
-            fx.fetch(.{ .key = usage_antigravity_key, .url = usage_mod.antigravity_url, .method = .POST, .headers = &headers, .body = "{}", .timeout_ms = 15000, .on_response = Effects.responseMsg(.usage_antigravity_response) });
+        var agy_buf: [768]u8 = undefined;
+        if (plat.findCommand(&agy_buf, home, "agy")) |agy| {
+            fx.spawn(.{
+                .key = usage_antigravity_key,
+                .argv = &[_][]const u8{ agy, "--log-file", plat.null_device, "usage", "--json" },
+                .output = .collect,
+                .on_exit = Effects.exitMsg(.usage_antigravity_done),
+            });
         } else model.usage.set(.antigravity, null);
     }
     if (usageFetchReady(model, .gemini)) {
         var gemini_dir_buf: [512]u8 = undefined;
         var google_tok_buf: [2048]u8 = undefined;
         var google_auth_buf: [2100]u8 = undefined;
-        const gemini_dir = agent_mcp.presenceDir(&gemini_dir_buf, home, .gemini);
+        const gemini_dir = if (agent_mcp.geminiCliPresent(home)) agent_mcp.presenceDir(&gemini_dir_buf, home, .gemini) else null;
         const google_token = if (gemini_dir) |dir| usage_mod.googleToken(dir, &google_tok_buf, model.usage.now_s) else null;
         if (google_token) |token| {
             const auth = std.fmt.bufPrint(&google_auth_buf, "Bearer {s}", .{token}) catch return;
@@ -4987,6 +4996,18 @@ fn onUsageResponse(model: *Model, agent: usage_mod.Agent, response: native_sdk.E
     hook_server.mailbox.publishUsage(model.usage_limits, &model.usage);
 }
 
+/// agy's answer. A spawn turned away because the previous run is still
+/// going leaves the row as it was; anything else that fails clears it,
+/// like a failed fetch.
+fn onAgyUsageDone(model: *Model, exit: native_sdk.EffectExit, fx: *Effects) void {
+    if (!model.usage_limits or exit.reason == .rejected) return;
+    const ok = exit.reason == .exited and exit.code == 0 and !exit.output_truncated;
+    if (!ok) std.debug.print("petdex: antigravity usage: agy {s} {d}\n", .{ @tagName(exit.reason), exit.code });
+    model.usage.now_s = @divFloor(fx.wallMs(), 1000);
+    model.usage.set(.antigravity, if (ok) usage_mod.windowsFromAgyUsage(exit.output) else null);
+    hook_server.mailbox.publishUsage(model.usage_limits, &model.usage);
+}
+
 /// The relay goes in with the usage column, and only into a Claude Code
 /// that has Petdex's hooks: removing those means staying out of it.
 fn syncClaudeStatusline(model: *const Model) void {
@@ -5048,7 +5069,7 @@ fn usageDetailView(ui: *AppUi, model: *const Model, windows: usage_mod.Windows, 
     parts[0] = ui.el(.stack, .{ .width = usage_detail_w, .height = usage_title_h }, .{title});
     for (windows.slice(), 0..) |w, i| {
         const pct = usage_mod.percent(usage_mod.current(w, model.usage.now_s));
-        var name = ui.text(.{ .size = .sm }, if (w.label_len > 0) w.label() else usageWindowName(ui, w.minutes));
+        var name = ui.text(.{ .size = .sm }, usageWindowTitle(ui, &windows, i));
         name.widget.style.foreground = fg;
         var value = ui.text(.{ .size = .sm }, ui.fmt("{d}%", .{pct}));
         value.widget.style.foreground = fg;
@@ -5086,6 +5107,20 @@ pub fn usageReading(ui: *AppUi, state: *const usage_mod.State, agent: usage_mod.
         return ui.fmt("{d:.1} cr", .{credits});
     }
     return i18n.t("Unknown", "不明");
+}
+
+/// A window's name: its label, else its length. A label two windows share
+/// (each Antigravity pool has a five-hour and a weekly limit) gets the
+/// length beside it.
+pub fn usageWindowTitle(ui: *AppUi, windows: *const usage_mod.Windows, index: usize) []const u8 {
+    const w = &windows.items[index];
+    if (w.label_len == 0) return usageWindowName(ui, w.minutes);
+    for (windows.slice(), 0..) |*other, i| {
+        if (i != index and std.mem.eql(u8, other.label(), w.label())) {
+            return ui.fmt("{s} · {s}", .{ w.label(), usageWindowName(ui, w.minutes) });
+        }
+    }
+    return w.label();
 }
 
 /// A window by its length: the ones the agents use, else in hours.
@@ -6128,6 +6163,7 @@ pub fn main(init: std.process.Init) !void {
     // leaves a "connected" entry the agent never loads.
     agent_mcp.env_codex_home = init.environ_map.get("CODEX_HOME");
     agent_mcp.env_gemini_cli_home = init.environ_map.get("GEMINI_CLI_HOME");
+    plat.env_path = init.environ_map.get("PATH");
     agent_mcp.env_junie_home = init.environ_map.get("JUNIE_HOME");
     agent_mcp.env_xdg_config_home = init.environ_map.get("XDG_CONFIG_HOME");
     agent_mcp.env_appdata = init.environ_map.get("APPDATA");
