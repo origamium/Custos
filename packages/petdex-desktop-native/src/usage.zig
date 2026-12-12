@@ -7,10 +7,12 @@
 //! written by the MCP `petdex_report_usage` tool or the Stop hook and compared
 //! with observations from rollouts under the configured Codex root.
 //! Junie's credits sit in the JetBrains IDEs' quota file, a pool
-//! Junie shares with AI Assistant. Cursor, Copilot, Grok and Antigravity are
-//! fetched by main.zig and parsed here; every other agent can still report
-//! through `petdex_report_usage`. No token is ever refreshed: redeeming an
-//! agent's refresh token signs that agent out.
+//! Junie shares with AI Assistant. Cursor, Copilot and Grok are fetched by
+//! main.zig and parsed here; Antigravity is asked through `agy usage`, which
+//! keeps its own sign-in fresh and is the only source of its Gemini pool.
+//! Every other agent can still report through `petdex_report_usage`. No
+//! token is ever refreshed here: redeeming an agent's refresh token signs
+//! that agent out.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -72,10 +74,26 @@ pub const State = struct {
     selected: ?Agent = null,
     next_file_ms: i64 = 0,
     next_net_ms: i64 = 0,
+    /// The model each agent last ran, from its bubbles. Antigravity's
+    /// pools differ by model family, so its row reads the pool in use.
+    model_bufs: [agent_count][64]u8 = @splat(@splat(0)),
+    model_lens: [agent_count]usize = @splat(0),
 
     pub fn used(self: *const State, agent: Agent) ?u8 {
         const windows = self.snapshot(agent) orelse return null;
-        return tightest(windows.slice(), self.now_s);
+        return tightest(poolWindows(windows, self.model(agent)).slice(), self.now_s);
+    }
+
+    pub fn model(self: *const State, agent: Agent) []const u8 {
+        const i = @intFromEnum(agent);
+        return self.model_bufs[i][0..self.model_lens[i]];
+    }
+
+    pub fn setModel(self: *State, agent: Agent, name: []const u8) void {
+        const i = @intFromEnum(agent);
+        const n = @min(name.len, self.model_bufs[i].len);
+        @memcpy(self.model_bufs[i][0..n], name[0..n]);
+        self.model_lens[i] = n;
     }
 
     pub fn snapshot(self: *const State, agent: Agent) ?Windows {
@@ -209,6 +227,37 @@ pub const Windows = struct {
         return self.items[0..self.len];
     }
 };
+
+/// The windows of the pool `model` draws from. agy names its pools by model
+/// family ("Gemini", "Claude and GPT") and model ids lead with theirs
+/// (`gemini-4-neon-high`), so the family word picks the pool. No model, or
+/// no pool naming it, keeps every window.
+pub fn poolWindows(windows: Windows, model: []const u8) Windows {
+    const end = std.mem.indexOfAny(u8, model, "- ") orelse model.len;
+    const family = model[0..end];
+    if (family.len < 2) return windows;
+    var out = windows;
+    out.len = 0;
+    for (windows.slice()) |w| {
+        if (!hasWord(w.label(), family)) continue;
+        out.items[out.len] = w;
+        out.len += 1;
+    }
+    return if (out.len > 0) out else windows;
+}
+
+/// `word` in `text` as a whole word, ignoring case.
+fn hasWord(text: []const u8, word: []const u8) bool {
+    var i: usize = 0;
+    while (i + word.len <= text.len) : (i += 1) {
+        if (!std.ascii.eqlIgnoreCase(text[i..][0..word.len], word)) continue;
+        const before_ok = i == 0 or !std.ascii.isAlphanumeric(text[i - 1]);
+        const after = i + word.len;
+        const after_ok = after == text.len or !std.ascii.isAlphanumeric(text[after]);
+        if (before_ok and after_ok) return true;
+    }
+    return false;
+}
 
 /// The fullest unexpired window. An expired observation is unknown.
 pub fn tightest(windows: []const Window, now_s: i64) ?u8 {
@@ -1017,17 +1066,13 @@ pub fn windowsFromGrokCredits(body: []const u8) ?Windows {
     return Windows.one(pct, resets_at, minutes);
 }
 
-// --------------------------------------------------------- antigravity
-
-/// agy's own quota view: two shared pools (Gemini models, Claude+GPT) with
-/// a five-hour and a weekly bucket each. The cloudcode endpoint wants a
-/// recognized client UA; the agy binary identifies as "antigravity".
-pub const antigravity_url = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
+// ---------------------------------------------------- google credentials
 
 pub var env_gemini_force_file_storage: bool = false;
 
-/// Gemini owns gemini-cli-oauth/main-account; Antigravity owns
-/// gemini/antigravity. Never substitute one account for the other.
+/// Gemini CLI owns gemini-cli-oauth/main-account; Antigravity's
+/// gemini/antigravity entry is agy's to read. Never substitute one account
+/// for the other.
 pub fn googleToken(gemini_home: []const u8, out: []u8, now_s: i64) ?[]const u8 {
     var buf: [64 * 1024]u8 = undefined;
     defer @memset(&buf, 0);
@@ -1060,33 +1105,6 @@ pub fn googleToken(gemini_home: []const u8, out: []u8, now_s: i64) ?[]const u8 {
     if (plat.fileSize(encrypted_path) != null) return null;
     const path = std.fmt.bufPrint(&path_buf, "{s}/oauth_creds.json", .{gemini_home}) catch return null;
     return googleTokenFrom(plat.readFile(path, &buf) orelse return null, out, now_s);
-}
-
-pub fn antigravityToken(out: []u8, now_s: i64) ?[]const u8 {
-    var buf: [16 * 1024]u8 = undefined;
-    defer @memset(&buf, 0);
-    const bytes = switch (@import("secret_store.zig").readForeign("gemini", "antigravity", &buf)) {
-        .value => |value| value,
-        else => return null,
-    };
-    var decoded: [16 * 1024]u8 = undefined;
-    defer @memset(&decoded, 0);
-    return googleTokenFrom(decodeGoKeyring(bytes, &decoded) orelse return null, out, now_s);
-}
-
-fn decodeGoKeyring(bytes: []const u8, out: []u8) ?[]const u8 {
-    const raw = std.mem.trim(u8, bytes, " \t\r\n");
-    const b64 = "go-keyring-base64:";
-    const hex = "go-keyring-encoded:";
-    if (std.mem.startsWith(u8, raw, b64)) {
-        const encoded = raw[b64.len..];
-        const len = std.base64.standard.Decoder.calcSizeForSlice(encoded) catch return null;
-        if (len > out.len) return null;
-        std.base64.standard.Decoder.decode(out[0..len], encoded) catch return null;
-        return out[0..len];
-    }
-    if (std.mem.startsWith(u8, raw, hex)) return std.fmt.hexToBytes(out, raw[hex.len..]) catch null;
-    return raw;
 }
 
 fn googleTokenFrom(bytes: []const u8, out: []u8, now_s: i64) ?[]const u8 {
@@ -1135,34 +1153,60 @@ fn decryptGeminiCredentials(encrypted: []const u8, salt: []const u8, out: []u8) 
     return cipher;
 }
 
-const AntigravityBucket = struct { bucketId: ?[]const u8 = null, resetTime: ?[]const u8 = null, remainingFraction: ?f64 = null };
+// --------------------------------------------------------- antigravity
 
-/// `groups[].buckets[]` (or a flat `buckets[]`), each `remainingFraction`
-/// and `resetTime`; a bucket id suffix says how long the window is. The
-/// column retains each model/pool identity, up to max_windows.
-pub fn windowsFromAntigravityQuota(body: []const u8) ?Windows {
-    const Group = struct { buckets: []const AntigravityBucket = &.{} };
-    const Root = struct { groups: []const Group = &.{}, buckets: []const AntigravityBucket = &.{} };
+/// What `agy usage --json` prints: the quota groups under `command.data`,
+/// one per pool of models that share limits (today Gemini, and Claude with
+/// GPT), each with a five-hour and a weekly bucket. agy's raw endpoint
+/// answers only the Claude and GPT pool, so the CLI is the source.
+const AgyBucket = struct { id: ?[]const u8 = null, window: ?[]const u8 = null, remaining_fraction: ?f64 = null, reset_time: ?[]const u8 = null };
+const AgyGroup = struct { name: ?[]const u8 = null, buckets: []const AgyBucket = &.{} };
+
+/// Every bucket of every pool, labelled by pool ("Gemini Models" becomes
+/// "Gemini"), up to max_windows. Null when agy reported none: signed out,
+/// or a failure it printed as JSON.
+pub fn windowsFromAgyUsage(body: []const u8) ?Windows {
+    const Data = struct { groups: []const AgyGroup = &.{} };
+    const Command = struct { data: Data = .{} };
+    const Root = struct { command: Command = .{} };
     var parsed = std.json.parseFromSlice(Root, std.heap.page_allocator, body, .{ .ignore_unknown_fields = true }) catch return null;
     defer parsed.deinit();
     var out: Windows = .{};
-    addAntigravityBuckets(&out, parsed.value.buckets);
-    for (parsed.value.groups) |group| addAntigravityBuckets(&out, group.buckets);
-    return if (out.len > 0) out else null;
-}
-
-fn addAntigravityBuckets(out: *Windows, buckets: []const AntigravityBucket) void {
-    for (buckets) |bucket| {
-        const remaining = bucket.remainingFraction orelse continue;
-        const used = (1 - remaining) * 100;
-        const resets_at = if (bucket.resetTime) |r| parseIso(r) orelse 0 else 0;
-        const minutes = bucketMinutes(bucket.bucketId);
-        if (out.len < out.items.len and remaining >= 0 and remaining <= 1) {
-            out.items[out.len] = .{ .used = used, .resets_at = resets_at, .minutes = minutes };
-            out.items[out.len].setLabel(bucket.bucketId orelse "Quota");
+    for (parsed.value.command.data.groups) |group| {
+        const pool = poolName(group.name orelse "");
+        for (group.buckets) |bucket| {
+            const remaining = bucket.remaining_fraction orelse continue;
+            if (out.len == out.items.len or !std.math.isFinite(remaining) or remaining < 0 or remaining > 1) continue;
+            out.items[out.len] = .{
+                .used = (1 - remaining) * 100,
+                .resets_at = if (bucket.reset_time) |r| parseIso(r) orelse 0 else 0,
+                .minutes = agyWindowMinutes(bucket.window, bucket.id),
+            };
+            out.items[out.len].setLabel(if (pool.len > 0) pool else bucket.id orelse "Quota");
             out.len += 1;
         }
     }
+    return if (out.len > 0) out else null;
+}
+
+/// A pool's name without the trailing "Models", which every pool shares.
+fn poolName(name: []const u8) []const u8 {
+    const trimmed = std.mem.trim(u8, name, " ");
+    const suffix = " models";
+    if (trimmed.len > suffix.len and std.ascii.eqlIgnoreCase(trimmed[trimmed.len - suffix.len ..], suffix)) return trimmed[0 .. trimmed.len - suffix.len];
+    return trimmed;
+}
+
+/// agy states each bucket's window ("5h", "weekly"); the id carries the
+/// same suffix when it does not.
+fn agyWindowMinutes(window: ?[]const u8, id: ?[]const u8) u32 {
+    if (window) |w| {
+        if (std.ascii.eqlIgnoreCase(w, "5h")) return five_hour_minutes;
+        if (std.ascii.eqlIgnoreCase(w, "weekly")) return week_minutes;
+        if (std.ascii.eqlIgnoreCase(w, "daily")) return 24 * 60;
+        if (std.ascii.eqlIgnoreCase(w, "monthly")) return month_minutes;
+    }
+    return bucketMinutes(id);
 }
 
 /// `gemini-5h` is five hours; `3p-weekly` a week. Anything else is unknown.
@@ -1646,21 +1690,59 @@ test "Gemini legacy token is only lent while unexpired" {
     try t.expect(googleToken(dir, &out, 9999999999) == null);
 }
 
-test "Antigravity grouped buckets preserve each pool and period" {
+test "agy usage keeps each pool's five-hour and weekly limits" {
+    // The shape `agy usage --json` prints (agy 1.5), trimmed.
     const body =
-        \\{"groups":[{"buckets":[
-        \\{"bucketId":"gemini-5h","remainingFraction":0.9,"resetTime":"2026-09-17T20:00:00Z"},
-        \\{"bucketId":"gemini-weekly","remainingFraction":0.4,"resetTime":"2026-09-21T00:00:00Z"}]},
-        \\{"buckets":[
-        \\{"bucketId":"3p-5h","remainingFraction":0.1,"resetTime":"2026-09-17T19:00:00Z"},
-        \\{"bucketId":"3p-weekly","remainingFraction":0.7,"resetTime":"2026-09-22T00:00:00Z"}]}]}
+        \\{"conversation_id":"","status":"SUCCESS","response":"…","command":{"name":"usage","data":{"groups":[
+        \\{"name":"Gemini Models","description":"Models within this group: Gemini 4 Neon","buckets":[
+        \\{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.4,"reset_time":"2026-12-19T07:29:21Z"},
+        \\{"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.9,"reset_time":"2026-12-12T12:29:21Z"}]},
+        \\{"name":"Claude and GPT models","buckets":[
+        \\{"id":"3p-weekly","window":"weekly","remaining_fraction":1},
+        \\{"id":"3p-5h","window":"5h","remaining_fraction":0.05}]}]}}}
     ;
-    const windows = windowsFromAntigravityQuota(body).?;
+    const windows = windowsFromAgyUsage(body).?;
     try t.expectEqual(@as(usize, 4), windows.len);
-    // The tighter 5h (3p: 90% used) and tighter weekly (gemini: 60%) win.
-    try t.expectEqual(@as(?u8, 90), tightest(windows.slice(), 0));
-    try t.expect(windowsFromAntigravityQuota("{}") == null);
-    try t.expect(windowsFromAntigravityQuota("{\"buckets\":[{\"bucketId\":\"x\",\"remainingFraction\":0.5}]}").?.items[0].used == 50);
+    try t.expectEqualStrings("Gemini", windows.items[0].label());
+    try t.expectEqual(week_minutes, windows.items[0].minutes);
+    try t.expectEqual(parseIso("2026-12-19T07:29:21Z").?, windows.items[0].resets_at);
+    try t.expectEqualStrings("Claude and GPT", windows.items[3].label());
+    try t.expectEqual(five_hour_minutes, windows.items[3].minutes);
+    try t.expectApproxEqAbs(@as(f64, 95), windows.items[3].used, 0.001);
+    // Signed out, or a failure: nothing to show.
+    try t.expect(windowsFromAgyUsage("{\"status\":\"ERROR\",\"response\":\"not logged in\"}") == null);
+    try t.expect(windowsFromAgyUsage("not json") == null);
+}
+
+test "the Antigravity row reads the pool of the model in use" {
+    var state: State = .{ .now_s = parseIso("2026-12-12T07:00:00Z").? };
+    var windows: Windows = .{};
+    const rows = [_]struct { pool: []const u8, used: f64, minutes: u32 }{
+        .{ .pool = "Gemini", .used = 60, .minutes = week_minutes },
+        .{ .pool = "Gemini", .used = 10, .minutes = five_hour_minutes },
+        .{ .pool = "Claude and GPT", .used = 0, .minutes = week_minutes },
+        .{ .pool = "Claude and GPT", .used = 95, .minutes = five_hour_minutes },
+    };
+    for (rows) |row| {
+        windows.items[windows.len] = .{ .used = row.used, .minutes = row.minutes };
+        windows.items[windows.len].setLabel(row.pool);
+        windows.len += 1;
+    }
+    state.set(.antigravity, windows);
+    // No model seen yet: the tightest of all.
+    try t.expectEqual(@as(?u8, 95), state.used(.antigravity));
+    state.setModel(.antigravity, "gemini-4-neon-high");
+    try t.expectEqual(@as(?u8, 60), state.used(.antigravity));
+    state.setModel(.antigravity, "claude-opus-5-5-low");
+    try t.expectEqual(@as(?u8, 95), state.used(.antigravity));
+    state.setModel(.antigravity, "gpt-6");
+    try t.expectEqual(@as(?u8, 95), state.used(.antigravity));
+    // A family no pool names falls back to every window.
+    state.setModel(.antigravity, "mystery-model");
+    try t.expectEqual(@as(?u8, 95), state.used(.antigravity));
+    // Whole words only: "gem" is not Gemini.
+    try t.expect(!hasWord("Gemini", "gem"));
+    try t.expect(hasWord("Claude and GPT", "gpt"));
 }
 
 test "Gemini's project lookup and per-model buckets" {
@@ -1782,11 +1864,4 @@ test "Gemini encrypted credentials match an independent Node crypto fixture" {
     try t.expect(googleTokenFrom("{\"token\":{\"accessToken\":\"old\",\"expiresAt\":2000000}}", &out, 3000) == null);
     try t.expectEqualStrings("agy", googleTokenFrom("{\"access_token\":\"agy\",\"expiry\":\"2026-09-18T00:00:00Z\"}", &out, 1000).?);
     try t.expect(googleTokenFrom("{\"access_token\":\"expired-offset\",\"expiry\":\"2026-09-18T09:00:00+09:00\"}", &out, parseIso("2026-09-18T00:01:00Z").?) == null);
-}
-
-test "Antigravity go-keyring envelope is decoded before JSON parsing" {
-    var out: [64]u8 = undefined;
-    try t.expectEqualStrings("{}", decodeGoKeyring("go-keyring-base64:e30=", &out).?);
-    try t.expectEqualStrings("{}", decodeGoKeyring("go-keyring-encoded:7b7d", &out).?);
-    try t.expect(decodeGoKeyring("go-keyring-base64:!", &out) == null);
 }

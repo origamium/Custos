@@ -822,8 +822,8 @@ fn usageSection(ui: *AppUi, model: *const Model) AppUi.Node {
         });
         var line_count: usize = 1;
         if (windows) |observation| {
-            for (observation.slice()) |window| {
-                const name = if (window.label_len > 0) window.label() else if (window.minutes == usage.week_minutes) i18n.t("Week", "週") else if (window.minutes == usage.five_hour_minutes) i18n.t("5 hours", "5時間") else if (window.minutes == usage.month_minutes) i18n.t("Month", "月") else i18n.t("Limit", "上限");
+            for (observation.slice(), 0..) |window, i| {
+                const name = app.usageWindowTitle(ui, &observation, i);
                 lines[line_count] = mutedParagraph(ui, ui.fmt("{s}: {d}%  {s}", .{ name, usage.percent(window.used), app.usageResetText(ui, window.resets_at, model.usage.now_s) }));
                 line_count += 1;
             }

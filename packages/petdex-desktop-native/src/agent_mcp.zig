@@ -603,10 +603,22 @@ pub fn antigravityPresent(home: []const u8) bool {
     return false;
 }
 
+/// True when Gemini CLI itself is installed. Antigravity CLI replaced it for
+/// personal accounts (May 2026) and keeps using `~/.gemini`, so the folder
+/// alone now mostly means agy. Setting GEMINI_CLI_HOME is a deliberate
+/// choice; otherwise the `gemini` command has to exist.
+pub fn geminiCliPresent(home: []const u8) bool {
+    if (nonEmpty(env_gemini_cli_home) != null) return true;
+    var buf: [768]u8 = undefined;
+    return plat.findCommand(&buf, home, "gemini") != null;
+}
+
 pub fn scanOne(allocator: std.mem.Allocator, home: []const u8, kind: McpAgent) Status {
     var dir_buf: [512]u8 = undefined;
     if (kind == .antigravity) {
         if (!antigravityPresent(home)) return .absent;
+    } else if (kind == .gemini and !geminiCliPresent(home)) {
+        return .absent;
     } else {
         const dir = presenceDir(&dir_buf, home, kind) orelse return .absent;
         if (!dirExists(dir)) return .absent;

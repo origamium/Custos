@@ -226,11 +226,11 @@ will emit notifications. Connections installs the following local integrations:
 | --- | --- |
 | Claude Code | `settings.json` lifecycle hooks; existing statusline wrapped only when usage is enabled |
 | Codex | `hooks.json` and `features.hooks = true`; restart Codex after installation |
-| Gemini CLI | `settings.json`: prompt, tool, notification, turn completion and session end |
+| Gemini CLI | `settings.json`: prompt, tool, notification, turn completion and session end. Listed only when the `gemini` command is installed or `GEMINI_CLI_HOME` is set: since May 2026 `~/.gemini` alone usually belongs to Antigravity CLI |
 | OpenCode | `plugins/petdex.js` event plugin |
 | Cursor | `~/.cursor/hooks.json` with Cursor's direct-handler schema |
 | Junie | `~/.junie/config.json`, **CLI EAP TUI/batch only**; upstream ACP/server/IDE hooks are not available |
-| Antigravity | `~/.gemini/config/hooks.json`, named hook definition with conversation metadata |
+| Antigravity | `~/.gemini/config/hooks.json`, shared by the Antigravity app and Antigravity CLI (`agy`); named hook definition with conversation metadata |
 | Devin CLI | `~/.config/devin/config.json` (`%APPDATA%/devin` on Windows) |
 | Grok Build | `~/.grok/hooks/petdex.json` lifecycle hooks |
 | Copilot CLI | `~/.copilot/hooks/petdex.json`: prompts, tools, permission notifications, errors and turn/session end |
@@ -297,11 +297,17 @@ Usage sources are separate from notifications:
 - Copilot reads the current public GitHub session in `auth.db`, with legacy
   stores used only when appropriate. Unlimited credits retain their absolute
   consumption and reset time; no percentage is invented without a denominator.
-- Gemini reads its own macOS Keychain item, encrypted FileKeychain fallback,
-  or legacy OAuth file. Antigravity reads its separate macOS Keychain item,
-  including go-keyring envelopes. Petdex never refreshes or rewrites tokens.
-  Locked/unavailable credentials, expired tokens and unsupported credential
-  layouts yield unknown usage; Gemini credentials are never lent to Antigravity.
+- Gemini CLI, when installed, reads its own macOS Keychain item, encrypted
+  FileKeychain fallback, or legacy OAuth file. Petdex never refreshes or
+  rewrites tokens. Locked/unavailable credentials, expired tokens and
+  unsupported credential layouts yield unknown usage.
+- Antigravity runs `agy --log-file /dev/null usage --json` every five minutes.
+  agy keeps its own sign-in fresh, and only the CLI reports every pool: the
+  raw quota endpoint answers the Claude and GPT pool alone. Each pool (today
+  Gemini, and Claude with GPT) keeps its five-hour and weekly limits; the
+  column shows the pool of the model the newest Antigravity bubble used, and
+  the tightest of all before any bubble names one. `agy` is looked up on the
+  inherited PATH, `~/.local/bin`, Homebrew and `/usr/local/bin`.
 - `petdex_report_usage` accepts up to 16 numeric windows and writes an atomic,
   timestamped snapshot. Fresh reports survive unavailable network credentials;
   newer observations win. It requests Desktop refresh independently of the
@@ -314,8 +320,8 @@ The floating usage detail scrolls when all windows do not fit on screen.
 
 Usage observations older than one hour, or past their reset time, are unknown
 and hidden until refreshed; they are never assumed to mean 0%. Usage acquisition
-currently runs on macOS. Antigravity file-only authentication and unverified
-credential layouts are not claimed as supported. Live-account endpoint behavior
+currently runs on macOS. Unverified credential layouts are not claimed as
+supported. Live-account endpoint behavior
 still depends on the provider's account entitlements and response contract.
 
 The [usage acquisition audit](../../docs/agent-usage-research.md) records
