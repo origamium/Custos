@@ -120,6 +120,7 @@ pub const Msg = union(enum) {
     appearance: native_sdk.platform.Appearance,
     toggle_bubbles,
     toggle_bubbles_per_conversation,
+    pile_scrolled: canvas.ScrollState,
     toggle_waiting_sound,
     toggle_usage_limits,
     usage_select: u32,
@@ -353,6 +354,8 @@ pub const Model = struct {
     usage_limits: bool = false,
     usage: usage_mod.State = .{},
     usage_scroll: canvas.ScrollState = .{},
+    /// The open pile's list of finished conversations.
+    pile_scroll: canvas.ScrollState = .{},
     usage_net_backoff: [usage_mod.agent_count]i64 = @splat(0),
     /// The usage window has been moved beside the pet since it opened;
     /// until then it stays invisible.
@@ -3160,6 +3163,7 @@ fn applyMsg(model: *Model, msg: Msg, fx: *Effects) void {
             refreshUsage(model, fx, fx.wallMs());
         },
         .usage_scrolled => |scroll| model.usage_scroll = scroll,
+        .pile_scrolled => |scroll| model.pile_scroll = scroll,
         .usage_copilot_response => |response| onUsageResponse(model, .copilot, response, usage_mod.windowsFromCopilot, fx),
         .usage_cursor_response => |response| onUsageResponse(model, .cursor, response, usage_mod.windowsFromCursor, fx),
         .usage_grok_response => |response| onUsageResponse(model, .grok, response, usage_mod.windowsFromGrokCredits, fx),
@@ -3730,6 +3734,10 @@ const bubble_text_width: f32 = bubble_card_width - bubble_card_padding * 2 - bub
 const bubble_text_max_lines = 3;
 /// The card's button to the agent's terminal.
 const hook_button_h: f32 = 26;
+/// The open pile shows this many conversations before the rest scroll,
+/// with this much room on each side of the hairline between two.
+const pile_card_rows = 4;
+const pile_row_gap: f32 = 6;
 /// The tallest the bubble window grows with cards open. Past it, the
 /// card opened longest ago closes.
 const bubble_window_max_h: f32 = 480;
@@ -3804,13 +3812,16 @@ fn bubbleLineHeight(model: *const Model) f32 {
 /// Every card holds the same two lines: the project, then the agent and
 /// what it needs.
 fn bubbleCardHeight(model: *const Model, slot: ?usize) f32 {
-    const lines = if (slot) |s| bubbleCardLines(model, s) else 2;
-    var content = bubbleContentHeight(model, lines);
-    if (slot) |s| {
-        if (bubbleDestination(&model.bubbles[s]) != .none) content += bubble_content_gap + hook_button_h;
-    }
-    const inner = @max(content, bubble_avatar_width);
+    const inner = if (slot) |s| bubbleCardInner(model, s) else @max(bubbleContentHeight(model, 2), bubble_avatar_width);
     return @ceil(inner + bubble_card_padding * 2);
+}
+
+/// A card's content inside its padding: the lines, and the button when
+/// there is somewhere to go.
+fn bubbleCardInner(model: *const Model, slot: usize) f32 {
+    var content = bubbleContentHeight(model, bubbleCardLines(model, slot));
+    if (bubbleDestination(&model.bubbles[slot]) != .none) content += bubble_content_gap + hook_button_h;
+    return @max(content, bubble_avatar_width);
 }
 
 /// Where the card's button takes the user: the agent's pane in Warp, its
@@ -3894,11 +3905,11 @@ fn cardButtonRect(model: *const Model, slot: usize) HookRect {
 }
 
 /// The slot whose card button is under a window-local point, among the
-/// cards that are fully open.
+/// cards that are fully open. The open pile's buttons take their own press.
 fn cardButtonHit(model: *const Model, x: f32, y: f32) ?usize {
     const layout = hookLayout(model);
     for (model.hook_sim.bodies, 0..) |body, index| {
-        if (!model.hook_sim.isOpen(index)) continue;
+        if (!model.hook_sim.isOpen(index) or model.hook_sim.pileDepth(index) != null) continue;
         const slot = hookSlot(model, body.id) orelse continue;
         if (bubbleDestination(&model.bubbles[slot]) == .none) continue;
         const s = model.hook_sim.shapeAt(index, layout);
@@ -4074,8 +4085,10 @@ fn hookLayout(model: *const Model) bubble_sim.Layout {
 fn hookCardHeights(model: *const Model) [bubble_sim.capacity]f32 {
     var heights: [bubble_sim.capacity]f32 = @splat(bubbleCardHeight(model, null));
     for (model.hook_sim.bodies, 0..) |body, i| {
-        if (!body.live() or (!body.opened and body.open == 0)) continue;
-        if (hookSlot(model, body.id)) |slot| heights[i] = bubbleCardHeight(model, slot);
+        if (!body.live() or (!model.hook_sim.isOpen(i) and body.open == 0)) continue;
+        if (model.hook_sim.pileDepth(i) != null) {
+            heights[i] = pileCardHeight(model);
+        } else if (hookSlot(model, body.id)) |slot| heights[i] = bubbleCardHeight(model, slot);
     }
     return heights;
 }
@@ -4194,6 +4207,8 @@ fn pressHookBubble(model: *Model, fx: *Effects) void {
     if (cardButtonHit(model, at[0], at[1])) |slot| return openDestination(&model.bubbles[slot]);
     const index = model.hook_sim.hit(hookLayout(model), at[0], at[1]) orelse return;
     model.hook_sim.toggle(index);
+    // The pile opens at its newest conversation.
+    if (model.hook_sim.pileDepth(index) != null) model.pile_scroll = .{};
     if (model.hook_sim.isOpen(index)) trimHookCards(model, index);
     // The window resizes now, so the bubbles move with it now too.
     model.hook_sim.step(0, hookLayout(model));
@@ -5419,8 +5434,9 @@ pub fn styleSpeechCard(node: *AppUi.Node, dark: bool) void {
 
 /// An opened bubble's content: the agent's logo beside the project,
 /// "<Agent> - <Status>", the model and effort when known, and the first
-/// lines of what the agent said or is doing.
-fn bubbleCard(ui: *AppUi, model: *const Model, slot: usize) AppUi.Node {
+/// lines of what the agent said or is doing; `button`, when given, under
+/// the text.
+fn bubbleCard(ui: *AppUi, model: *const Model, slot: usize, button: ?AppUi.Node) AppUi.Node {
     const bubble = &model.bubbles[slot];
     const title_fg = if (model.dark) canvas.Color.rgb8(237, 237, 238) else canvas.Color.rgb8(17, 17, 17);
     const muted_fg = if (model.dark) canvas.Color.rgb8(156, 158, 168) else canvas.Color.rgb8(88, 92, 106);
@@ -5447,10 +5463,72 @@ fn bubbleCard(ui: *AppUi, model: *const Model, slot: usize) AppUi.Node {
         rows[count] = said;
         count += 1;
     }
+    const lines = ui.column(.{ .grow = 1, .height = bubbleContentHeight(model, bubbleCardLines(model, slot)), .gap = bubble_line_gap, .main = .start, .cross = .start }, @as([]const AppUi.Node, rows[0..count]));
     return ui.row(.{ .gap = bubble_content_gap, .cross = .start }, .{
         agentLogo(ui, agentIconIndex(bubble.agent[0..bubble.agent_len]), bubble_avatar_width),
-        ui.column(.{ .grow = 1, .height = bubbleContentHeight(model, bubbleCardLines(model, slot)), .gap = bubble_line_gap, .main = .start, .cross = .start }, @as([]const AppUi.Node, rows[0..count])),
+        if (button) |b| ui.column(.{ .grow = 1, .gap = bubble_content_gap }, .{ lines, b }) else lines,
     });
+}
+
+/// The open pile: its conversations newest first, each as a card's rows
+/// with its own button, hairlines between them. Up to pile_card_rows show
+/// at once; the rest scroll.
+fn pileCard(ui: *AppUi, model: *const Model) AppUi.Node {
+    var slots_buf: [bubble_sim.capacity]usize = undefined;
+    const slots = pileSlots(model, &slots_buf);
+    const hairline = if (model.dark) canvas.Color.rgba8(255, 255, 255, 26) else canvas.Color.rgb8(214, 214, 220);
+    var items: [bubble_sim.capacity * 2]AppUi.Node = undefined;
+    var n: usize = 0;
+    for (slots, 0..) |slot, k| {
+        if (k > 0) {
+            // Inset to the text, as a grouped list's separators are.
+            var line = ui.el(.panel, .{ .grow = 1, .height = 1 }, .{});
+            line.widget.style.background = hairline;
+            items[n] = ui.row(.{ .height = 1 }, .{ ui.el(.stack, .{ .width = bubble_avatar_width + bubble_content_gap }, .{}), line });
+            n += 1;
+        }
+        const destination = bubbleDestination(&model.bubbles[slot]);
+        const button = if (destination == .none) null else quietButton(ui, model, destinationLabel(destination), .{ .open_bubble_destination = hookId(&model.bubbles[slot]) });
+        items[n] = ui.row(.{ .context_menu = bubbleContextMenu(ui, model, slot) }, .{bubbleCard(ui, model, slot, button)});
+        n += 1;
+    }
+    // The scroll region claims presses, so it carries the one that shuts
+    // the pile; the buttons inside claim their own first.
+    return ui.scroll(.{
+        .height = pileViewportHeight(model, slots),
+        .value = model.pile_scroll.offset,
+        .on_scroll = AppUi.scrollMsg(.pile_scrolled),
+        .on_press = .hook_press,
+    }, .{ui.column(.{ .gap = pile_row_gap }, @as([]const AppUi.Node, items[0..n]))});
+}
+
+/// The mailbox slots on the pile, its top first.
+fn pileSlots(model: *const Model, out: *[bubble_sim.capacity]usize) []const usize {
+    var n: usize = 0;
+    for (0..bubble_sim.capacity) |depth| {
+        for (0..bubble_sim.capacity) |i| {
+            if (model.hook_sim.pileDepth(i) != depth) continue;
+            out[n] = hookSlot(model, model.hook_sim.bodies[i].id) orelse continue;
+            n += 1;
+        }
+    }
+    return out[0..n];
+}
+
+/// The first pile_card_rows rows and the hairlines between them, capped
+/// so the card fits the window's budget.
+fn pileViewportHeight(model: *const Model, slots: []const usize) f32 {
+    var h: f32 = 0;
+    for (slots[0..@min(slots.len, pile_card_rows)], 0..) |slot, k| {
+        if (k > 0) h += 1 + 2 * pile_row_gap;
+        h += bubbleCardInner(model, slot);
+    }
+    return @min(h, bubbleCardBudget(model) - 2 * bubble_sim.margin - 2 * bubble_card_padding);
+}
+
+fn pileCardHeight(model: *const Model) f32 {
+    var slots_buf: [bubble_sim.capacity]usize = undefined;
+    return @ceil(pileViewportHeight(model, pileSlots(model, &slots_buf)) + bubble_card_padding * 2);
 }
 
 /// An agent's logo out of the shared strip, `size` points square.
@@ -5474,10 +5552,13 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
     const body = model.hook_sim.bodies[index];
     const s = model.hook_sim.shapeAt(index, layout);
     const slot = hookSlot(model, body.id);
+    const pile_depth = model.hook_sim.pileDepth(index);
     // Past halfway into the card, the text takes over from the lone logo.
     const show_card = s.open > 0.5 and slot != null;
+    // A card opening off the pile is the whole pile's.
+    const show_pile = show_card and pile_depth != null;
     var panel = if (show_card) blk: {
-        var row = bubbleCard(ui, model, slot.?);
+        var row = if (show_pile) pileCard(ui, model) else bubbleCard(ui, model, slot.?, null);
         row.widget.opacity = (s.open - 0.5) * 2;
         break :blk ui.el(.panel, .{ .padding = bubble_card_padding, .width = s.w, .height = s.h }, .{row});
     } else ui.el(.panel, .{ .width = s.w, .height = s.h }, .{
@@ -5486,9 +5567,8 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
     styleSpeechCard(&panel, model.dark);
     panel.widget.style.radius = s.radius;
     if (slot) |i| panel.widget.semantics.label = ui.fmt("{s} - {s}", .{ bubbleAgentName(&model.bubbles[i]), bubbleStatus(model, i) });
-    // The pile's top speaks for the pile.
-    const pile_depth = model.hook_sim.pileDepth(index);
-    if (pile_depth == 0) panel.widget.semantics.label = ui.fmt("{s} ({d})", .{ i18n.t("Finished conversations", "完了した会話"), model.hook_sim.pileCount() });
+    // The pile's top, or its open card, speaks for the pile.
+    if (pile_depth == 0 or show_pile) panel.widget.semantics.label = ui.fmt("{s} ({d})", .{ i18n.t("Finished conversations", "完了した会話"), model.hook_sim.pileCount() });
 
     // Behind the bubble, the light of one waiting on the user; on its rim,
     // an orange dot for the same, or a red badge with "!" for an error.
@@ -5503,7 +5583,9 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
     }
     parts[len] = panel;
     len += 1;
-    if (show_card) {
+    if (show_pile) {
+        // Its rows carry their own buttons.
+    } else if (show_card) {
         const destination = bubbleDestination(&model.bubbles[slot.?]);
         if (destination != .none) {
             parts[len] = cardButton(ui, model, slot.?, destinationLabel(destination), (s.open - 0.5) * 2);
@@ -5527,7 +5609,9 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
             .working => {},
         }
     }
-    var group = ui.el(.stack, .{ .width = s.w, .height = s.h, .context_menu = if (slot) |i| bubbleContextMenu(ui, model, i) else &.{} }, @as([]const AppUi.Node, parts[0..len]));
+    // An open pile's rows carry their own menus.
+    const menu: []const AppUi.ContextMenuItem = if (show_pile) &.{} else if (slot) |i| bubbleContextMenu(ui, model, i) else &.{};
+    var group = ui.el(.stack, .{ .width = s.w, .height = s.h, .context_menu = menu }, @as([]const AppUi.Node, parts[0..len]));
     // Scale about the bubble's own center (Affine.scale is canvas-origin
     // anchored), then move it to where the simulation has it.
     group.widget.transform = canvas.Affine.translate(s.x - s.w / 2, s.y - s.h / 2)
@@ -5542,9 +5626,18 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
 /// its label, placed from cardButtonRect so what is drawn is what is hit.
 fn cardButton(ui: *AppUi, model: *const Model, slot: usize, label: []const u8, opacity: f32) AppUi.Node {
     const r = cardButtonRect(model, slot);
+    var button = quietButton(ui, model, label, null);
+    button.widget.transform = canvas.Affine.translate(r.x, r.y);
+    button.widget.opacity = opacity;
+    return button;
+}
+
+/// The card button's face, as wide as the text column. With `on_press`
+/// it takes its own press; without, the bubble window's hit test does.
+fn quietButton(ui: *AppUi, model: *const Model, label: []const u8, on_press: ?Msg) AppUi.Node {
     var text = ui.text(.{ .size = .heading }, label);
     text.widget.style.foreground = if (model.dark) canvas.Color.rgb8(237, 237, 238) else canvas.Color.rgb8(17, 17, 17);
-    var button = ui.el(.panel, .{ .width = r.w, .height = r.h }, .{
+    var button = ui.el(.panel, .{ .width = bubble_text_width, .height = hook_button_h, .on_press = on_press }, .{
         ui.column(.{ .grow = 1, .main = .center, .cross = .center }, .{text}),
     });
     button.widget.style.radius = 7;
@@ -5552,8 +5645,6 @@ fn cardButton(ui: *AppUi, model: *const Model, slot: usize, label: []const u8, o
     button.widget.style.background = if (model.dark) canvas.Color.rgba8(255, 255, 255, 18) else canvas.Color.rgba8(0, 0, 0, 10);
     button.widget.style.border = if (model.dark) canvas.Color.rgba8(255, 255, 255, 26) else canvas.Color.rgb8(214, 214, 220);
     button.widget.semantics.label = label;
-    button.widget.transform = canvas.Affine.translate(r.x, r.y);
-    button.widget.opacity = opacity;
     return button;
 }
 
@@ -5665,18 +5756,22 @@ fn bubbleView(ui: *AppUi, model: *const Model) AppUi.Node {
     var count: usize = 0;
     // The pile from its bottom up, then the other bubbles, open cards over
     // them all.
+    // A pile member opening or shutting as the pile's card draws with the
+    // cards, over the rest of the pile.
     var depth: usize = bubble_sim.capacity;
     while (depth > 0) {
         depth -= 1;
-        for (0..bubble_sim.capacity) |i| {
-            if (model.hook_sim.pileDepth(i) != depth) continue;
+        for (model.hook_sim.bodies, 0..) |body, i| {
+            if (model.hook_sim.pileDepth(i) != depth or body.open > 0) continue;
             nodes[count] = hookBubble(ui, model, i, layout);
             count += 1;
         }
     }
     for ([_]bool{ false, true }) |cards| {
         for (model.hook_sim.bodies, 0..) |body, i| {
-            if (!body.live() or body.opened != cards or model.hook_sim.pileDepth(i) != null) continue;
+            const card = body.opened or (body.open > 0 and model.hook_sim.pileDepth(i) != null);
+            if (!body.live() or card != cards) continue;
+            if (model.hook_sim.pileDepth(i) != null and body.open == 0) continue;
             nodes[count] = hookBubble(ui, model, i, layout);
             count += 1;
         }
@@ -6525,7 +6620,7 @@ test "bubble title and status stay in one compact text block" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var ui = AppUi.init(arena.allocator());
-    const card = bubbleCard(&ui, &model, 0);
+    const card = bubbleCard(&ui, &model, 0, null);
     const text_column = card.nodes[1].widget;
     try std.testing.expectEqual(bubbleContentHeight(&model, bubbleCardLines(&model, 0)), text_column.layout.min_size.height);
     try std.testing.expectEqual(text_column.layout.min_size.height, text_column.layout.max_size.height);
@@ -7662,4 +7757,29 @@ test "a bubble finished a minute ago joins the pile; a working one never does" {
     syncHookSim(&model, finished_ms + std.time.ms_per_min);
     try std.testing.expectEqual(@as(usize, 1), model.hook_sim.pileCount());
     try std.testing.expectEqual(@as(?usize, 0), model.hook_sim.pileDepth(0));
+}
+
+test "the open pile shows four of its conversations at once, the rest a scroll away" {
+    var model: Model = .{};
+    for ([_][]const u8{ "s0", "s1", "s2", "s3", "s4", "s5" }) |session| testPushBubble(&model, session, "done", false, -1);
+    syncHookSim(&model, std.time.ms_per_min);
+    try std.testing.expectEqual(@as(usize, 6), model.hook_sim.pileCount());
+    var top: usize = 0;
+    while (model.hook_sim.pileDepth(top) != 0) top += 1;
+    model.hook_sim.toggle(top);
+    try std.testing.expect(model.hook_sim.isOpen(top));
+    var buf: [bubble_sim.capacity]usize = undefined;
+    const slots = pileSlots(&model, &buf);
+    try std.testing.expectEqual(@as(usize, 6), slots.len);
+    // Newest first.
+    try std.testing.expectEqual(@as(usize, 5), slots[0]);
+    const row = bubbleCardInner(&model, 0);
+    try std.testing.expectEqual(4 * row + 3 * (1 + 2 * pile_row_gap), pileViewportHeight(&model, slots));
+    try std.testing.expectEqual(@ceil(4 * row + 3 * (1 + 2 * pile_row_gap) + 2 * bubble_card_padding), hookCardHeights(&model)[top]);
+    // The view builds the card with every row in it.
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var ui = AppUi.init(arena.allocator());
+    const card = pileCard(&ui, &model);
+    try std.testing.expectEqual(@as(usize, 6 * 2 - 1), card.nodes[0].nodes.len);
 }
