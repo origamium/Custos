@@ -84,7 +84,10 @@ it brings the app forward (hooks are not told which thread). Click again to
 close it. Any number can be open; the cards stack without overlapping. A finished bubble stays with a green check, its card and terminal
 still a click away. A minute after it finishes it turns square and joins one
 pile of finished conversations, the newest on top, with their count in place
-of the check; clicking the pile opens the top card. They stay until you clear the bubbles from the pet's menu or the
+of the check. Clicking the pile opens it as one card listing every finished
+conversation, newest first: four show at once, the rest scroll, and each keeps
+its button to the terminal and its right-click menu. Click the card to fold it
+back. They stay until you clear the bubbles from the pet's menu or the
 tray, or their lifetime in Settings → Notifications runs out. **Remove finished
 bubbles** there takes them away a set number of minutes after the agent
 finishes; 0 keeps them. Right-click a bubble to open its terminal or app, close
