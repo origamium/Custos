@@ -3607,7 +3607,7 @@ fn applyMsg(model: *Model, msg: Msg, fx: *Effects) void {
                 }
             }
             _ = expireBubbles(model, now);
-            syncHookSim(model);
+            syncHookSim(model, now);
             nudgeWaiting(model, fx);
             startHookTicks(model, fx);
             // Place the bubble on the poll clock too, not only on presented
@@ -3718,6 +3718,9 @@ const bubble_canvas_margin: f32 = bubble_sim.margin;
 const hook_bubble_icon: f32 = 22;
 const hook_dot: f32 = 9;
 const hook_badge: f32 = 14;
+/// The pile's count: a touch taller than the check so a digit fits.
+const hook_count_badge: f32 = 16;
+const hook_count_text: f32 = 10;
 /// The light behind a bubble waiting on the user: how far it reaches past
 /// the bubble, and one breath in seconds.
 const hook_glow_spread: f32 = 4;
@@ -3779,6 +3782,13 @@ const done_bubble_minutes_max: u16 = 999;
 fn doneBubbleExpired(model: *const Model, slot: usize, now_ms: i64) bool {
     if (model.done_bubble_minutes == 0 or bubbleState(model, slot) != .done) return false;
     return now_ms - model.bubbles[slot].received_at * 1000 >= @as(i64, model.done_bubble_minutes) * std.time.ms_per_min;
+}
+
+/// A bubble finished a minute ago or more: it joins the stack of finished
+/// ones. Measured like doneBubbleExpired, from the agent's last word.
+fn doneBubbleStacked(model: *const Model, slot: usize, now_ms: i64) bool {
+    if (bubbleState(model, slot) != .done) return false;
+    return now_ms - model.bubbles[slot].received_at * 1000 >= std.time.ms_per_min;
 }
 
 fn bubbleContentHeight(model: *const Model, row_count: usize) f32 {
@@ -4089,7 +4099,7 @@ fn hookSlot(model: *const Model, id: u64) ?usize {
 }
 
 /// Hand the simulation the conversations that should be on screen.
-fn syncHookSim(model: *Model) void {
+fn syncHookSim(model: *Model, now_ms: i64) void {
     // The newest Antigravity bubble names the model, and so the quota pool,
     // its usage row reads. The last one seen stays after the bubble goes.
     for (model.bubbles[0..model.bubbles_len]) |*bubble| {
@@ -4105,6 +4115,7 @@ fn syncHookSim(model: *Model) void {
                 .id = hookId(bubble),
                 .status = bubbleState(model, i),
                 .icon = @intCast(agentIconIndex(bubble.agent[0..bubble.agent_len])),
+                .stacked = doneBubbleStacked(model, i, now_ms),
             };
             n += 1;
         }
@@ -4139,7 +4150,7 @@ fn tickHookBubbles(model: *Model, fx: *Effects) void {
     const now = fx.wallMs();
     const dt: f32 = @as(f32, @floatFromInt(@max(0, now - model.hook_last_tick_ms))) / 1000;
     model.hook_last_tick_ms = now;
-    syncHookSim(model);
+    syncHookSim(model, now);
     model.hook_sim.step(dt, hookLayout(model));
     if (!model.hook_sim.anyLive()) {
         fx.cancelTimer(hook_tick_key);
@@ -5475,6 +5486,9 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
     styleSpeechCard(&panel, model.dark);
     panel.widget.style.radius = s.radius;
     if (slot) |i| panel.widget.semantics.label = ui.fmt("{s} - {s}", .{ bubbleAgentName(&model.bubbles[i]), bubbleStatus(model, i) });
+    // The pile's top speaks for the pile.
+    const pile_depth = model.hook_sim.pileDepth(index);
+    if (pile_depth == 0) panel.widget.semantics.label = ui.fmt("{s} ({d})", .{ i18n.t("Finished conversations", "完了した会話"), model.hook_sim.pileCount() });
 
     // Behind the bubble, the light of one waiting on the user; on its rim,
     // an orange dot for the same, or a red badge with "!" for an error.
@@ -5505,9 +5519,9 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
                 parts[len] = hookBadge(ui, model, s, red);
                 len += 1;
             },
-            .done => {
+            .done => if (pile_depth == null or pile_depth == 0) {
                 const green = if (model.dark) canvas.Color.rgb8(48, 209, 88) else canvas.Color.rgb8(52, 199, 89);
-                parts[len] = doneBadge(ui, model, s, green);
+                parts[len] = if (pile_depth == 0) countBadge(ui, model, s, green, model.hook_sim.pileCount()) else doneBadge(ui, model, s, green);
                 len += 1;
             },
             .working => {},
@@ -5603,6 +5617,27 @@ fn doneBadge(ui: *AppUi, model: *const Model, s: bubble_sim.Shape, color: canvas
     return badge;
 }
 
+/// The pile's badge in place of the check: how many finished conversations
+/// it holds, in a green capsule. The digits ride the heading rung, the one
+/// whose size is known here (the bubble text size), so the badge is drawn
+/// at that size and scaled down to hook_count_text.
+fn countBadge(ui: *AppUi, model: *const Model, s: bubble_sim.Shape, color: canvas.Color, count: usize) AppUi.Node {
+    const h: f32 = hook_count_badge;
+    const w: f32 = if (count >= 10) h + 6 else h;
+    const k = hook_count_text / model.bubble_text_px;
+    var digits = ui.paragraph(.{ .size = .heading, .wrap = false }, &.{.{ .text = ui.fmt("{d}", .{count}), .weight = .bold }});
+    digits.widget.style.foreground = canvas.Color.rgb8(255, 255, 255);
+    var capsule = ui.el(.panel, .{ .width = w / k, .height = h / k }, .{
+        ui.column(.{ .grow = 1, .main = .center, .cross = .center }, .{digits}),
+    });
+    capsule.widget.style.background = color;
+    capsule.widget.style.radius = h / k / 2;
+    capsule.widget.style.stroke_width = 1.5 / k;
+    capsule.widget.style.border = if (model.dark) canvas.Color.rgb8(25, 25, 28) else canvas.Color.rgb8(255, 255, 255);
+    capsule.widget.transform = canvas.Affine.translate(s.w * 0.854 - w / 2, s.h * 0.146 - h / 2).multiply(canvas.Affine.scale(k, k));
+    return capsule;
+}
+
 /// The light behind a bubble waiting on the user: it swells and fades on
 /// the simulation's clock, and holds still under Reduce Motion.
 fn hookGlow(ui: *AppUi, model: *const Model, s: bubble_sim.Shape, color: canvas.Color) AppUi.Node {
@@ -5628,10 +5663,20 @@ fn bubbleView(ui: *AppUi, model: *const Model) AppUi.Node {
     const layout = hookLayout(model);
     var nodes: [bubble_sim.capacity]AppUi.Node = undefined;
     var count: usize = 0;
-    // Bubbles first, open cards over them.
+    // The pile from its bottom up, then the other bubbles, open cards over
+    // them all.
+    var depth: usize = bubble_sim.capacity;
+    while (depth > 0) {
+        depth -= 1;
+        for (0..bubble_sim.capacity) |i| {
+            if (model.hook_sim.pileDepth(i) != depth) continue;
+            nodes[count] = hookBubble(ui, model, i, layout);
+            count += 1;
+        }
+    }
     for ([_]bool{ false, true }) |cards| {
         for (model.hook_sim.bodies, 0..) |body, i| {
-            if (!body.live() or body.opened != cards) continue;
+            if (!body.live() or body.opened != cards or model.hook_sim.pileDepth(i) != null) continue;
             nodes[count] = hookBubble(ui, model, i, layout);
             count += 1;
         }
@@ -6449,7 +6494,7 @@ test "the bubble window lets clicks through, except over a bubble on macOS" {
     var model: Model = .{};
     testPushBubble(&model, "alpha", "reading", true, -1);
     model.bubbles[0].origin_app = .default_browser;
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     var scratch: PetdexApp.WindowsScratch = .{};
     var windows = petdexWindows(&model, &scratch);
     try std.testing.expect(windows.len > 0);
@@ -6779,7 +6824,7 @@ test {
 test "the bubble window holds a row whatever the text, and grows by the card when one opens" {
     var model: Model = .{};
     testPushBubble(&model, "alpha", "a much longer line of bubble text than any card could hold on one line", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     const closed = bubbleStackHeight(&model);
     try std.testing.expectEqual(bubble_sim.contentHeight(1, &.{}), closed);
     model.hook_sim.toggle(0);
@@ -7132,7 +7177,7 @@ test "the side is measured on the pet's own screen" {
     var model: Model = .{};
     testPushBubble(&model, "alpha", "older", false, -1);
     testPushBubble(&model, "beta", "newer", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     model.pet_screen = test_tall_screen;
     // Just under the primary screen's top, 813 points under this one's.
     model.pet_y = -18;
@@ -7146,7 +7191,7 @@ test "opening a card never moves the stack across; it closes when it can't fit" 
     var model: Model = .{};
     testPushBubble(&model, "alpha", "older", false, -1);
     testPushBubble(&model, "beta", "newer", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     model.pet_screen = test_tall_screen;
     const closed: f64 = model.hook_sim.closedHeight();
     // Room for the closed bubbles and 10 points more.
@@ -7167,7 +7212,7 @@ test "opening a card never moves the stack across; it closes when it can't fit" 
 test "on its own screen the side keeps its hysteresis" {
     var model: Model = .{};
     testPushBubble(&model, "alpha", "older", false, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     const needed: f64 = model.hook_sim.closedHeight();
     const top = test_tall_screen.y;
     model.pet_y = top + needed + bubble_pet_clearance - 1;
@@ -7414,7 +7459,7 @@ test "a press on the open card's button belongs to the button" {
     const url = "warp://session/0123456789abcdef0123456789abcdef";
     @memcpy(model.bubbles[0].focus_url[0..url.len], url);
     model.bubbles[0].focus_url_len = url.len;
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     model.hook_sim.toggle(0);
     // The button answers once the card has finished opening.
     for (0..30) |_| model.hook_sim.step(1.0 / 30.0, hookLayout(&model));
@@ -7432,7 +7477,7 @@ test "several cards can be open at once, and the window holds them all" {
     var model: Model = .{};
     testPushBubble(&model, "a", "one", true, -1);
     testPushBubble(&model, "b", "two", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     const closed = bubbleStackHeight(&model);
     model.hook_sim.toggle(0);
     const one = bubbleStackHeight(&model);
@@ -7447,7 +7492,7 @@ test "opening cards past the window's budget closes the oldest ones" {
     var model: Model = .{};
     const sessions = [_][]const u8{ "a", "b", "c", "d", "e", "f", "g", "h" };
     for (sessions) |session| testPushBubble(&model, session, "reading", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     for (0..sessions.len) |i| {
         model.hook_sim.toggle(i);
         trimHookCards(&model, i);
@@ -7468,10 +7513,10 @@ test "a seventh conversation starts a second row of bubbles" {
     var model: Model = .{};
     const sessions = [_][]const u8{ "a", "b", "c", "d", "e", "f", "g" };
     for (sessions[0..bubble_sim.per_row]) |session| testPushBubble(&model, session, "reading", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     const one_row = bubbleStackHeight(&model);
     testPushBubble(&model, sessions[bubble_sim.per_row], "testing", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     try std.testing.expect(bubbleStackHeight(&model) > one_row);
     try std.testing.expectEqualStrings("g", newestBubble(&model).?.sessionSlice());
 }
@@ -7503,14 +7548,14 @@ test "off Linux the bubble window keeps one height while bubbles and cards come 
     if (builtin.target.os.tag == .linux) return error.SkipZigTest;
     var model: Model = .{};
     testPushBubble(&model, "a", "one", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     try std.testing.expectEqual(bubble_window_max_h, bubbleWindowHeight(&model));
     try std.testing.expectEqual(bubble_window_max_h, hookLayout(&model).height);
     // A new bubble rises at the window's edge by the pet, not its far one.
     try std.testing.expect(model.hook_sim.bodies[0].y > bubble_window_max_h / 2);
     model.hook_sim.toggle(0);
     testPushBubble(&model, "b", "two", true, -1);
-    syncHookSim(&model);
+    syncHookSim(&model, 0);
     try std.testing.expectEqual(bubble_window_max_h, bubbleWindowHeight(&model));
 }
 
@@ -7604,4 +7649,17 @@ test "an unchanged bubble keeps its deadline when another one updates" {
     syncBubbleDeadlines(&model, previous[0..2], previous_deadlines[0..2], 10_000);
     try std.testing.expectEqual(@as(i64, 4000), model.bubble_expires_at_ms[0]);
     try std.testing.expectEqual(@as(i64, 15_000), model.bubble_expires_at_ms[1]);
+}
+
+test "a bubble finished a minute ago joins the pile; a working one never does" {
+    var model: Model = .{};
+    testPushBubble(&model, "alpha", "done", false, -1);
+    testPushBubble(&model, "beta", "working", true, -1);
+    for (model.bubbles[0..2]) |*b| b.received_at = 100;
+    const finished_ms: i64 = 100 * std.time.ms_per_s;
+    syncHookSim(&model, finished_ms + std.time.ms_per_min - 1);
+    try std.testing.expectEqual(@as(usize, 0), model.hook_sim.pileCount());
+    syncHookSim(&model, finished_ms + std.time.ms_per_min);
+    try std.testing.expectEqual(@as(usize, 1), model.hook_sim.pileCount());
+    try std.testing.expectEqual(@as(?usize, 0), model.hook_sim.pileDepth(0));
 }
