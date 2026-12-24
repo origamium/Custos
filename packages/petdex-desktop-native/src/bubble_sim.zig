@@ -187,6 +187,10 @@ pub const Sim = struct {
     t: f32 = 0,
     /// The layout height of the last step.
     height: f32 = 0,
+    /// The pile opened as one card: the id of the body that stands for it,
+    /// 0 while the pile is shut. The rest of the pile waits behind it.
+    pile_card_id: u64 = 0,
+    pile_open_seq: u32 = 0,
 
     /// Match the conversation list to the bodies by id. New conversations
     /// rise out of the pet, finished ones too; ones that left pop.
@@ -219,6 +223,11 @@ pub const Sim = struct {
                 .vy = if (layout.flipped) rise_speed else -rise_speed,
             };
         }
+        // The body standing for the open pile left it: the top takes over,
+        // or the pile shuts with nothing left on it.
+        if (self.pile_card_id != 0 and self.pileCard() == null) {
+            self.pile_card_id = if (self.pileTop()) |top| self.bodies[top].id else 0;
+        }
     }
 
     pub fn step(self: *Sim, dt_in: f32, layout: Layout) void {
@@ -240,7 +249,7 @@ pub const Sim = struct {
         for (&self.bodies, 0..) |*b, i| {
             if (!b.live()) continue;
             b.born = @min(1, b.born + dt / grow_s);
-            b.open = approach(b.open, if (b.opened and b.staying()) 1 else 0, dt / open_s);
+            b.open = approach(b.open, if (self.isOpen(i)) 1 else 0, dt / open_s);
             b.square = approach(b.square, if (b.stacked) 1 else 0, dt / open_s);
             b.layer = approach(b.layer, self.layerOf(i), dt / open_s);
             if (b.leaving) b.pop += dt / pop_s;
@@ -269,11 +278,22 @@ pub const Sim = struct {
         self.contain(layout);
     }
 
-    /// Open a body as a card, or close its card.
+    /// Open a body as a card, or close its card. A body on the pile opens
+    /// or shuts the whole pile as one card.
     pub fn toggle(self: *Sim, index: usize) void {
         if (index >= capacity) return;
         const b = &self.bodies[index];
         if (!b.staying()) return;
+        if (b.piled()) {
+            if (self.pile_card_id != 0) {
+                self.pile_card_id = 0;
+                return;
+            }
+            self.pile_card_id = b.id;
+            self.open_counter +%= 1;
+            self.pile_open_seq = self.open_counter;
+            return;
+        }
         b.opened = !b.opened;
         if (b.opened) {
             self.open_counter +%= 1;
@@ -281,13 +301,19 @@ pub const Sim = struct {
         }
     }
 
-    /// Close the card opened longest ago, other than `keep`. False when
-    /// there is no other card.
+    /// Close the card opened longest ago, other than `keep`, the open pile
+    /// among them. False when there is no other card.
     pub fn closeOldestCard(self: *Sim, keep: usize) bool {
         var oldest: ?usize = null;
         for (self.bodies, 0..) |b, i| {
             if (i == keep or !b.opened or !b.staying()) continue;
             if (oldest == null or b.open_seq < self.bodies[oldest.?].open_seq) oldest = i;
+        }
+        if (self.pileCard()) |pile| {
+            if (pile != keep and (oldest == null or self.pile_open_seq < self.bodies[oldest.?].open_seq)) {
+                self.pile_card_id = 0;
+                return true;
+            }
         }
         const i = oldest orelse return false;
         self.bodies[i].opened = false;
@@ -295,7 +321,14 @@ pub const Sim = struct {
     }
 
     pub fn isOpen(self: *const Sim, index: usize) bool {
-        return self.bodies[index].opened and self.bodies[index].staying();
+        const b = self.bodies[index];
+        return (b.opened and b.staying()) or self.pileCard() == index;
+    }
+
+    /// The body standing for the open pile, null while it is shut.
+    pub fn pileCard(self: *const Sim) ?usize {
+        const i = self.indexOf(self.pile_card_id) orelse return null;
+        return if (self.bodies[i].piled()) i else null;
     }
 
     pub fn shapeAt(self: *const Sim, index: usize, layout: Layout) Shape {
@@ -310,10 +343,10 @@ pub const Sim = struct {
             while (i > 0) {
                 i -= 1;
                 const b = self.bodies[i];
-                if (!b.staying() or b.opened != cards) continue;
+                if (!b.staying() or self.isOpen(i) != cards) continue;
                 if (!inside(self.shapeAt(i, layout), x, y, b.open == 0 and b.square < 0.5)) continue;
-                // Anywhere on the pile is its top.
-                return if (b.piled()) self.pileTop() else i;
+                // Anywhere on the pile is its card when open, else its top.
+                return if (b.piled()) self.pileCard() orelse self.pileTop() else i;
             }
         }
         return null;
@@ -345,6 +378,7 @@ pub const Sim = struct {
     /// The drawn layer a body eases toward: its depth, the deep ones
     /// hidden under the last drawn layer.
     fn layerOf(self: *const Sim, index: usize) f32 {
+        if (self.pileCard() == index) return 0;
         const depth = self.pileDepth(index) orelse return 0;
         return @floatFromInt(@min(depth, pile_layers));
     }
@@ -359,13 +393,15 @@ pub const Sim = struct {
         var piled: usize = 0;
         for (self.bodies, 0..) |b, i| {
             if (!b.staying()) continue;
-            if (b.opened or (closing and b.open > 0)) {
+            if (self.isOpen(i) or (closing and b.open > 0)) {
                 cards[open] = card_heights[i];
                 open += 1;
             } else if (b.stacked) {
                 piled += 1;
             } else closed += 1;
         }
+        // The rest of an open pile waits behind its card, taking no place.
+        if (self.pileCard() != null) piled = 0;
         return contentHeight(closed + @intFromBool(piled > 0), cards[0..open]) + pileRise(piled);
     }
 
@@ -393,7 +429,7 @@ pub const Sim = struct {
         for (self.bodies, 0..) |b, i| {
             if (!b.live()) continue;
             if ((b.sways() and !layout.still) or b.leaving or b.pop > 0 or b.born < 1) return true;
-            if (b.open != @as(f32, if (b.opened) 1 else 0)) return true;
+            if (b.open != @as(f32, if (self.isOpen(i)) 1 else 0)) return true;
             if (b.square != @as(f32, if (b.stacked) 1 else 0) or b.layer != self.layerOf(i)) return true;
             if (@abs(b.vx) > settle_speed or @abs(b.vy) > settle_speed) return true;
             if (@abs(b.x - homes[i].x) > 0.5 or @abs(b.y - homes[i].y) > 0.5) return true;
@@ -411,7 +447,7 @@ pub const Sim = struct {
         for (self.bodies, 0..) |b, i| {
             if (!b.live()) continue;
             if (b.leaving or b.pop > 0 or b.born < 1) return false;
-            if (b.open != @as(f32, if (b.opened) 1 else 0)) return false;
+            if (b.open != @as(f32, if (self.isOpen(i)) 1 else 0)) return false;
             if (b.square != @as(f32, if (b.stacked) 1 else 0) or b.layer != self.layerOf(i)) return false;
             const sway = b.open == 0 and b.sways();
             // The drift itself reaches drift_px each way; the spring lags it.
@@ -462,9 +498,11 @@ pub const Sim = struct {
     /// Every staying body's place, in arrival order. Open cards stack from
     /// the pet's side, each with a bubble in the lane on either side of it;
     /// the rest fill rows of `per_row` beyond the cards, centered, the pile
-    /// taking the last place. Leaving bodies pop where they are.
+    /// taking the last place, or the last card while open. Leaving bodies
+    /// pop where they are.
     fn placeHomes(self: *const Sim, layout: Layout, out: *[capacity]Point) void {
-        var cards: [capacity]usize = undefined;
+        // One more for the open pile's card, marked `capacity`.
+        var cards: [capacity + 1]usize = undefined;
         var card_count: usize = 0;
         // One more for the pile's place, marked `capacity`.
         var others: [capacity + 1]usize = undefined;
@@ -482,22 +520,26 @@ pub const Sim = struct {
                 self.insertBySeq(&others, &other_count, i);
             }
         }
-        if (pile_count > 0) {
+        const pile_card = self.pileCard();
+        if (pile_card != null) {
+            cards[card_count] = capacity;
+            card_count += 1;
+        } else if (pile_count > 0) {
             others[other_count] = capacity;
             other_count += 1;
         }
         // Everything grows away from the pet: up above it, down below it.
         const dir: f32 = if (layout.flipped) 1 else -1;
-        const homes: Homes = .{ .out = out, .pile = pile[0..pile_count], .dir = dir };
+        const homes: Homes = .{ .out = out, .pile = pile[0..pile_count], .dir = dir, .open = pile_card != null };
         const near_edge = if (layout.flipped) margin else layout.height - margin;
         const lane = (margin + (layout.width - layout.card_w) / 2 - spacing) / 2;
         const lanes = [_]f32{ lane, layout.width - lane };
         var rest: []const usize = others[0..other_count];
         var offset: f32 = 0;
         for (cards[0..card_count]) |ci| {
-            const h = layout.card_heights[ci];
+            const h = layout.card_heights[if (ci == capacity) pile_card.? else ci];
             const card_y = near_edge + dir * (offset + h / 2);
-            out[ci] = .{ .x = layout.width / 2, .y = card_y };
+            homes.put(ci, .{ .x = layout.width / 2, .y = card_y });
             const beside = @min(rest.len, lanes.len);
             for (rest[0..beside], lanes[0..beside]) |i, x| homes.put(i, .{ .x = x, .y = card_y });
             rest = rest[beside..];
@@ -517,12 +559,14 @@ pub const Sim = struct {
     }
 
     /// Where placeHomes writes: a body's own place, or for the pile's
-    /// place every piled body, each layer standing out away from the pet.
+    /// place every piled body, each layer standing out away from the pet;
+    /// open, all of it behind its card.
     const Homes = struct {
         out: *[capacity]Point,
         /// Bottom of the pile first.
         pile: []const usize,
         dir: f32,
+        open: bool,
 
         fn put(self: Homes, index: usize, at: Point) void {
             if (index != capacity) {
@@ -530,7 +574,7 @@ pub const Sim = struct {
                 return;
             }
             for (self.pile, 0..) |i, k| {
-                const layer: f32 = @floatFromInt(@min(self.pile.len - 1 - k, pile_layers));
+                const layer: f32 = if (self.open) 0 else @floatFromInt(@min(self.pile.len - 1 - k, pile_layers));
                 self.out[i] = .{ .x = at.x, .y = at.y + self.dir * pile_peek * layer };
             }
         }
@@ -955,13 +999,41 @@ test "finished bubbles pile into one square place, the newest on top" {
     try t.expectEqual(contentHeight(2, &.{}) + 2 * pile_peek, sim.closedHeight());
     // Anywhere on the pile is its top.
     try t.expectEqual(@as(?usize, 3), sim.hit(test_layout, under.x, under.y - under.h / 2 * under.scale + 1));
-    // Opened, the top leaves the pile, and the next one is on top.
+    // Opened, the whole pile is one card, the top standing for it and the
+    // rest waiting behind it.
     sim.toggle(3);
-    run(&sim, &entries, 1);
-    try t.expectEqual(@as(usize, 2), sim.pileCount());
-    try t.expectEqual(@as(?usize, 0), sim.pileDepth(2));
-    // Nothing on the pile sways: it comes to rest.
-    sim.toggle(3);
+    try t.expect(sim.isOpen(3) and !sim.isOpen(1));
+    var layout = test_layout;
+    layout.card_heights[3] = 120;
+    layout.height = 200;
+    runIn(&sim, &entries, 1, layout);
+    const card = sim.shapeAt(3, layout);
+    try t.expectEqual(@as(f32, 260), card.w);
+    try t.expectEqual(@as(f32, 120), card.h);
+    try t.expectEqual(@as(usize, 3), sim.pileCount());
+    for ([_]usize{ 1, 2 }) |i| try t.expect(@abs(sim.bodies[i].x - card.x) < 1 and @abs(sim.bodies[i].y - card.y) < 1);
+    try t.expectEqual(2 * margin + 120, sim.contentHeightFor(layout.card_heights, false));
+    try t.expectEqual(@as(?usize, 3), sim.hit(layout, card.x + 100, card.y + 40));
+    // A newer conversation joining keeps the card where it is.
+    const joined = entries ++ [_]Entry{.{ .id = 5, .status = .done, .stacked = true }};
+    runIn(&sim, &joined, 0.2, layout);
+    try t.expectEqual(@as(?usize, 3), sim.pileCard());
+    // Any of the pile shuts it, and it settles back.
+    sim.toggle(sim.indexOf(5).?);
+    try t.expect(!sim.isOpen(3));
     run(&sim, &.{ entries[1], entries[2], entries[3] }, 3);
     try t.expect(!sim.restless(test_layout));
+}
+
+test "an open pile is one of the cards the oldest-first close can shut" {
+    var sim: Sim = .{};
+    run(&sim, &.{ .{ .id = 1, .status = .done, .stacked = true }, .{ .id = 2, .status = .working } }, 0.5);
+    sim.toggle(0);
+    sim.toggle(1);
+    try t.expect(sim.closeOldestCard(1));
+    try t.expect(!sim.isOpen(0) and sim.isOpen(1));
+    // The last pile member leaving shuts it for good.
+    sim.toggle(0);
+    run(&sim, &.{.{ .id = 2, .status = .working }}, 0.5);
+    try t.expectEqual(@as(u64, 0), sim.pile_card_id);
 }
