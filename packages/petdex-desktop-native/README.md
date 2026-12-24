@@ -82,8 +82,10 @@ first lines of what it is doing or last said. When the agent runs in Warp (2026.
 Terminal or Orca, the card also brings its pane or tab to the front; in T3 Code
 it brings the app forward (hooks are not told which thread). Click again to
 close it. Any number can be open; the cards stack without overlapping. A finished bubble stays with a green check, its card and terminal
-still a click away, until you clear the bubbles from the pet's menu or the
-tray, or its lifetime in Settings → Notifications runs out. **Remove finished
+still a click away. A minute after it finishes it turns square and joins one
+pile of finished conversations, the newest on top, with their count in place
+of the check; clicking the pile opens the top card. They stay until you clear the bubbles from the pet's menu or the
+tray, or their lifetime in Settings → Notifications runs out. **Remove finished
 bubbles** there takes them away a set number of minutes after the agent
 finishes; 0 keeps them. Right-click a bubble to open its terminal or app, close
 it, or close them all; a closed bubble returns with its conversation's next
