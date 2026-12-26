@@ -5612,14 +5612,22 @@ fn hookBubble(ui: *AppUi, model: *const Model, index: usize, layout: bubble_sim.
     // An open pile's rows carry their own menus.
     const menu: []const AppUi.ContextMenuItem = if (show_pile) &.{} else if (slot) |i| bubbleContextMenu(ui, model, i) else &.{};
     var group = ui.el(.stack, .{ .width = s.w, .height = s.h, .context_menu = menu }, @as([]const AppUi.Node, parts[0..len]));
+    // Move it to where the simulation has it by layout, not transform:
+    // macOS lays the open pile's native scroller over the layout frame
+    // and never sees a transform. Padding cannot go negative; the
+    // transform carries any rest.
+    const left = s.x - s.w / 2;
+    const top = s.y - s.h / 2;
     // Scale about the bubble's own center (Affine.scale is canvas-origin
-    // anchored), then move it to where the simulation has it.
-    group.widget.transform = canvas.Affine.translate(s.x - s.w / 2, s.y - s.h / 2)
+    // anchored).
+    group.widget.transform = canvas.Affine.translate(@min(0, left), @min(0, top))
         .multiply(canvas.Affine.translate(s.w / 2, s.h / 2))
         .multiply(canvas.Affine.scale(s.scale, s.scale))
         .multiply(canvas.Affine.translate(-s.w / 2, -s.h / 2));
     group.widget.opacity = s.alpha;
-    return group;
+    var place = ui.el(.stack, .{}, .{group});
+    place.widget.layout.padding = .{ .left = @max(0, left), .top = @max(0, top) };
+    return place;
 }
 
 /// The card's button to the agent's terminal: a quiet rounded rect with
@@ -7510,17 +7518,17 @@ test "an error wears a badge, and waiting on the user glows, still or not" {
     model.hook_sim.bodies[0] = .{ .id = 1, .status = .failed, .born = 1 };
     const layout = hookLayout(&model);
     // The bubble and its badge.
-    try std.testing.expectEqual(@as(usize, 2), hookBubble(&ui, &model, 0, layout).nodes.len);
+    try std.testing.expectEqual(@as(usize, 2), hookBubble(&ui, &model, 0, layout).nodes[0].nodes.len);
     // The light, the bubble and its dot.
     model.hook_sim.bodies[0].status = .waiting;
-    try std.testing.expectEqual(@as(usize, 3), hookBubble(&ui, &model, 0, layout).nodes.len);
+    try std.testing.expectEqual(@as(usize, 3), hookBubble(&ui, &model, 0, layout).nodes[0].nodes.len);
     model.reduce_motion = true;
-    try std.testing.expectEqual(@as(usize, 3), hookBubble(&ui, &model, 0, layout).nodes.len);
+    try std.testing.expectEqual(@as(usize, 3), hookBubble(&ui, &model, 0, layout).nodes[0].nodes.len);
     model.hook_sim.bodies[0].status = .working;
-    try std.testing.expectEqual(@as(usize, 1), hookBubble(&ui, &model, 0, layout).nodes.len);
+    try std.testing.expectEqual(@as(usize, 1), hookBubble(&ui, &model, 0, layout).nodes[0].nodes.len);
     // A finished one keeps its place, with a check.
     model.hook_sim.bodies[0].status = .done;
-    try std.testing.expectEqual(@as(usize, 2), hookBubble(&ui, &model, 0, layout).nodes.len);
+    try std.testing.expectEqual(@as(usize, 2), hookBubble(&ui, &model, 0, layout).nodes[0].nodes.len);
 }
 
 test "an open card offers the agent's Warp pane or Terminal tab" {
@@ -7782,4 +7790,42 @@ test "the open pile shows four of its conversations at once, the rest a scroll a
     var ui = AppUi.init(arena.allocator());
     const card = pileCard(&ui, &model);
     try std.testing.expectEqual(@as(usize, 6 * 2 - 1), card.nodes[0].nodes.len);
+}
+
+test "the open pile's scroll region is laid out where its card is drawn" {
+    // macOS places its native scroller at the layout frame, transforms
+    // unseen, so the card's place must be in its layout.
+    var model: Model = .{};
+    for ([_][]const u8{ "s0", "s1", "s2", "s3", "s4", "s5" }) |session| testPushBubble(&model, session, "done", false, -1);
+    syncHookSim(&model, std.time.ms_per_min);
+    var top: usize = 0;
+    while (model.hook_sim.pileDepth(top) != 0) top += 1;
+    model.hook_sim.toggle(top);
+    for (0..60) |_| model.hook_sim.step(1.0 / 30.0, hookLayout(&model));
+    const layout = hookLayout(&model);
+    const s = model.hook_sim.shapeAt(top, layout);
+    try std.testing.expectEqual(@as(f32, 1), s.scale);
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var ui = AppUi.init(arena.allocator());
+    const tree = try ui.finalize(bubbleView(&ui, &model));
+    var nodes: [256]canvas.WidgetLayoutNode = undefined;
+    const laid = try canvas.layoutWidgetTree(tree.root, geometry.RectF.init(0, 0, layout.width, layout.height), &nodes);
+    const scroll = for (laid.nodes) |node| {
+        if (node.widget.kind == .scroll_view) break node;
+    } else return error.NoScrollView;
+    try std.testing.expectApproxEqAbs(s.x - s.w / 2 + bubble_card_padding, scroll.frame.x, 0.5);
+    try std.testing.expectApproxEqAbs(s.y - s.h / 2 + bubble_card_padding, scroll.frame.y, 0.5);
+    try std.testing.expectApproxEqAbs(s.w - 2 * bubble_card_padding, scroll.frame.width, 0.5);
+
+    // A card swinging past the window's edge keeps its size.
+    model.hook_sim.bodies[top].x = layout.width - s.w / 2 + 20;
+    var edge_ui = AppUi.init(arena.allocator());
+    const edge_tree = try edge_ui.finalize(bubbleView(&edge_ui, &model));
+    const edge = try canvas.layoutWidgetTree(edge_tree.root, geometry.RectF.init(0, 0, layout.width, layout.height), &nodes);
+    const edge_scroll = for (edge.nodes) |node| {
+        if (node.widget.kind == .scroll_view) break node;
+    } else return error.NoScrollView;
+    try std.testing.expectApproxEqAbs(s.w - 2 * bubble_card_padding, edge_scroll.frame.width, 0.5);
 }
